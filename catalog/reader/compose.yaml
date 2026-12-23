@@ -1,0 +1,27 @@
+services:
+  reader:
+    # Imagen propia: se construye en local desde image/ la primera vez (luego se publicará en un registro)
+    image: teselia/reader:0.1.0
+    build: ${READER_DIR}/image
+    restart: unless-stopped
+    environment:
+      READER_API_KEY: "${READER_API_KEY}"
+      READER_WORKERS: "${READER_WORKERS}"
+      OCR_LANGUAGES: "${READER_OCR_LANGUAGES}"
+      OCR_WORKERS: "${READER_OCR_WORKERS}"
+      # Dependencia storage: por la red interna del despliegue (servicio storage, puerto del contenedor), con sus
+      # claves del .env del despliegue
+      S3_ENDPOINT: http://storage:8333
+      S3_ACCESS_KEY: "${STORAGE_ACCESS_KEY}"
+      S3_SECRET_KEY: "${STORAGE_SECRET_KEY}"
+    depends_on:
+      storage:
+        condition: service_healthy
+    ports:
+      - "${TESELIA_BIND}:${READER_PORT}:8030"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8030/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s

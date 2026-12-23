@@ -29,13 +29,16 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   aviso, `compose.gpu.yaml` con la reserva de la GPU
 - [x] Caché de modelos compartida entre despliegues (`TESELIA_HF_CACHE`) y token de Hugging Face opcional
 - [x] `embeddings`: TEI con token (`--api-key`), modelo como opción; API propia y compatible con OpenAI
-- [x] Probar: `make test` y `make test-e2e-embeddings`
+- [x] Probar: `make test` y `make test-e2e embeddings`
 - [x] Opciones con valor por defecto según el dispositivo (`default: {cpu: ..., gpu: ...}`)
 - [x] `reranker`: TEI con cross-encoder (mmarco en CPU, bge-reranker-v2-m3 en GPU)
-- [ ] Probar: `make test` y `make test-e2e-reranker`
-- [ ] `reader`: primera imagen propia (construir en local) y conexiones internas a sus dependencias (`storage`)
+- [x] Probar: `make test` y `make test-e2e reranker`
+- [x] `reader`: primera imagen propia (`build` en su compose, `deploy --build` para reconstruir) y conexión interna a
+  su dependencia `storage` (servicio y claves del `.env` del despliegue); token Bearer y `GET /v1/formats`
+- [x] Probar: `make test` y `make test-e2e reader`
 - [ ] `llm`: una instancia (vllm en GPU, llama.cpp en CPU); el autoescalador, después
-- [ ] `rag`: webhook y endpoint de estado en vez de avisar a un backend; idioma configurable
+- [ ] `rag`: webhook y endpoint de estado en vez de avisar a un backend; idioma configurable; dependencias
+  opcionales (`reranker` y `llm`: si no se eligen, rag funciona sin reordenar / sin generar)
 
 ## Pendientes conocidos
 
@@ -43,5 +46,6 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   si se pide.
 - El estado del despliegue (con sus claves) es un archivo en `deployments/<nombre>/`: en la fase 2 pasa a la base del
   plano de control, con las claves cifradas.
+- `reader`: además de leer desde el storage, aceptar el archivo directo en la petición (para quien no use S3).
 - Las imágenes oficiales van con su versión fija en cada `compose.yaml`; las propias (fase 1) se publicarán en un
   registro con el tag de la versión de Teselia.

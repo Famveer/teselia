@@ -30,7 +30,8 @@ class DeploymentTestCase(unittest.TestCase):
         cls.deployment.save(cls.catalog)
         cls.driver = DockerDriver()
         try:
-            cls.driver.deploy(cls.deployment)
+            # build: las imágenes propias se reconstruyen para probar el código actual (con caché, segundos)
+            cls.driver.deploy(cls.deployment, build=True)
         except Exception:
             cls.tearDownClass()
             raise
@@ -43,9 +44,10 @@ class DeploymentTestCase(unittest.TestCase):
         finally:
             shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def compose(self, *args: str) -> str:
+    @classmethod
+    def compose(cls, *args: str) -> str:
         """docker compose del despliegue (p. ej. exec -T <servicio> <comando>); devuelve la salida."""
-        files = [arg for path in self.deployment.compose_files() for arg in ("-f", path)]
-        return subprocess.run([*self.driver.docker, "compose", "-p", self.deployment.project, "--project-directory",
-                               str(self.deployment.dir), "--env-file", str(self.deployment.dir / ".env"), *files,
+        files = [arg for path in cls.deployment.compose_files() for arg in ("-f", path)]
+        return subprocess.run([*cls.driver.docker, "compose", "-p", cls.deployment.project, "--project-directory",
+                               str(cls.deployment.dir), "--env-file", str(cls.deployment.dir / ".env"), *files,
                                *args], capture_output=True, text=True, check=True).stdout

@@ -13,9 +13,10 @@ class DockerDriver:
         works = subprocess.run(["docker", "info"], capture_output=True).returncode == 0
         self.docker = ["docker"] if works else ["sudo", "docker"]
 
-    def deploy(self, deployment: Deployment) -> None:
-        """Levanta los componentes y espera a que todos estén sanos (healthcheck); baja los que ya no se eligieron."""
-        self._compose(deployment, "up", "-d", "--wait", "--remove-orphans")
+    def deploy(self, deployment: Deployment, build: bool = False) -> None:
+        """Levanta los componentes y espera a que todos estén sanos (healthcheck); baja los que ya no se eligieron.
+        Las imágenes propias (build en su compose.yaml) se construyen si faltan; con build, siempre."""
+        self._compose(deployment, "up", "-d", "--wait", "--remove-orphans", *(["--build"] if build else []))
 
     def status(self, deployment: Deployment) -> None:
         self._compose(deployment, "ps", "-a")

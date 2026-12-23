@@ -2,7 +2,9 @@
 
   catalog                                         componentes disponibles y sus opciones
   list                                            despliegues creados
-  deploy <nombre> <componentes...> [--set c.o=v]  crea o actualiza un despliegue (agrega las dependencias)
+  deploy <nombre> <componentes...> [--set c.o=v] [--build]
+                                                  crea o actualiza un despliegue (agrega las dependencias);
+                                                  --build reconstruye las imágenes propias
   status <nombre>                                 estado de los contenedores
   outputs <nombre>                                ficha de conexión (URLs y claves)
   destroy <nombre> [--purge]                      baja el despliegue; --purge borra también los datos y su carpeta
@@ -55,7 +57,7 @@ class CLI:
             if state["runtime"]:
                 print(f"· {name}: {state['runtime']['device']} ({state['runtime']['image']})")
         deployment.save(self.catalog)
-        DockerDriver().deploy(deployment)
+        DockerDriver().deploy(deployment, build=args.build)
         print(f"✔ Listo. Ficha de conexión ({deployment.dir / 'connection.env'}):")
         self._print_outputs(deployment)
 
@@ -100,6 +102,7 @@ def main(argv=None) -> int:
     p.add_argument("name")
     p.add_argument("components", nargs="+")
     p.add_argument("--set", action="append", default=[], metavar="COMPONENTE.OPCION=VALOR")
+    p.add_argument("--build", action="store_true", help="reconstruye las imágenes propias (tras cambiar su código)")
     for command in ("status", "outputs"):
         sub.add_parser(command).add_argument("name")
     p = sub.add_parser("destroy", help="baja un despliegue")

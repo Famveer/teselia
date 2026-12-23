@@ -1,0 +1,19 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.4
+pydantic-settings==2.7.1
+# Métricas en /metrics
+prometheus-client==0.21.1
+# Archivos en S3 (componente storage)
+boto3==1.35.90
+# Lectura de documentos
+pymupdf==1.25.1
+pytesseract==0.3.13
+pillow==11.0.0
+python-docx==1.1.2
+python-pptx==1.0.2
+odfpy==1.4.1
+openpyxl==3.1.5
+xlrd==2.0.1
+pandas==2.2.3
+chardet==5.2.0

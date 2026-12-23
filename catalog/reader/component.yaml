@@ -1,0 +1,16 @@
+name: reader
+title: Lectura de documentos (reader)
+description: Extrae el texto de PDF (con OCR para páginas escaneadas), Word, PowerPoint, Excel, CSV y texto, desde el
+  storage del despliegue. POST /v1/read (NDJSON con el progreso) con token Bearer.
+# Lee los archivos del S3 del despliegue: su compose.yaml se conecta a storage por la red interna
+depends_on: [storage]
+ports:
+  port: 8030
+params:
+  workers: {default: 2, description: Documentos que se leen a la vez (un proceso cada uno; los demás esperan turno)}
+  ocr_languages: {default: spa+por+eng, description: "Idiomas del OCR de Tesseract (instalados: spa, por, eng)"}
+  ocr_workers: {default: 4, description: Páginas escaneadas que se pasan por OCR a la vez en cada documento}
+secrets: [api_key]
+outputs:
+  READER_URL: "http://{host}:{port}"
+  READER_API_KEY: "{api_key}"
