@@ -1,0 +1,11 @@
+name: vectors
+title: Base de vectores (PostgreSQL + pgvector)
+description: PostgreSQL con pgvector para guardar embeddings y buscar por similitud; las tablas las crea quien la usa.
+depends_on: []
+ports:
+  port: 5432
+params:
+  shared_buffers: {default: 256MB, description: Memoria de PostgreSQL para datos en caché (shared_buffers)}
+secrets: [password]
+outputs:
+  VECTORS_URL: "postgresql://teselia:{password}@{host}:{port}/vectors"

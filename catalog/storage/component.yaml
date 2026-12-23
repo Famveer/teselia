@@ -1,0 +1,13 @@
+name: storage
+title: Almacenamiento de archivos (S3, SeaweedFS)
+description: Almacenamiento de objetos compatible con S3 para documentos y archivos; se usa con cualquier cliente S3.
+depends_on: []
+ports:
+  port: 8333
+params: {}
+secrets: [access_key, secret_key]
+outputs:
+  S3_ENDPOINT: "http://{host}:{port}"
+  S3_ACCESS_KEY: "{access_key}"
+  S3_SECRET_KEY: "{secret_key}"
+  S3_REGION: "us-east-1"

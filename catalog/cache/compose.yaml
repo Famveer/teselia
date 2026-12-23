@@ -1,0 +1,30 @@
+services:
+  cache:
+    image: valkey/valkey:8.1.10-alpine
+    restart: unless-stopped
+    command:
+      - valkey-server
+      # Obligatoria: sin contraseña cualquiera que llegue al puerto podría leer y borrar datos
+      - --requirepass
+      - "${CACHE_PASSWORD}"
+      # Persistencia en disco (AOF): los trabajos de las colas sobreviven a un reinicio
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "${CACHE_MAXMEMORY}"
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDISCLI_AUTH: "${CACHE_PASSWORD}"
+    ports:
+      - "${TESELIA_BIND}:${CACHE_PORT}:6379"
+    volumes:
+      - cache_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cache_data:

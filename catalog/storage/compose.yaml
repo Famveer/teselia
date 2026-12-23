@@ -1,0 +1,27 @@
+services:
+  storage:
+    image: chrislusf/seaweedfs:4.48
+    restart: unless-stopped
+    command:
+      - server
+      - -s3
+      - -s3.port=8333
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -volume.max=0
+    environment:
+      # Credenciales del S3: sin ellas el S3 de SeaweedFS no pide firma
+      AWS_ACCESS_KEY_ID: "${STORAGE_ACCESS_KEY}"
+      AWS_SECRET_ACCESS_KEY: "${STORAGE_SECRET_KEY}"
+    ports:
+      - "${TESELIA_BIND}:${STORAGE_PORT}:8333"
+    volumes:
+      - storage_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  storage_data:

@@ -1,0 +1,25 @@
+services:
+  vectors:
+    image: pgvector/pgvector:0.8.6-pg16
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_USER: teselia
+      POSTGRES_PASSWORD: "${VECTORS_PASSWORD}"
+      POSTGRES_DB: vectors
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+    command: ["postgres", "-c", "shared_buffers=${VECTORS_SHARED_BUFFERS}"]
+    ports:
+      - "${TESELIA_BIND}:${VECTORS_PORT}:5432"
+    volumes:
+      - vectors_data:/var/lib/postgresql/data
+      # Extensiones (vector, pgcrypto) al crear la base
+      - ${VECTORS_DIR}/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teselia -d vectors"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  vectors_data:

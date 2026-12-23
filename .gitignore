@@ -1,0 +1,4 @@
+.env
+# Estado de los despliegues: lleva las claves generadas
+deployments/
+__pycache__/
