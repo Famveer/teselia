@@ -2,3 +2,5 @@
 # Estado de los despliegues: lleva las claves generadas
 deployments/
 __pycache__/
+# Caché de modelos (TESELIA_HF_CACHE)
+cache/

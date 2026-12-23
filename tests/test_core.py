@@ -3,6 +3,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from teselia.catalog import Catalog
 from teselia.config import Settings
@@ -28,7 +29,8 @@ class CoreTest(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def test_01_catalog(self):
-        self.assertTrue({"cache", "storage", "vectors"} <= set(self.catalog.components))
+        self.assertTrue({"cache", "storage", "vectors", "embeddings"} <= set(self.catalog.components))
+        self.assertEqual(list(self.catalog.get("embeddings").params)[:2], ["device", "gpu_id"])
         with self.assertRaisesRegex(ValueError, "desconocido"):
             self.catalog.get("nada")
 
@@ -85,6 +87,39 @@ class CoreTest(unittest.TestCase):
             d.plan(self.catalog.resolve(["cache"]), {"cache.nada": "1"})
         with self.assertRaisesRegex(ValueError, "Opción desconocida"):
             d.plan(self.catalog.resolve(["cache"]), {"vectors.shared_buffers": "1GB"})
+
+    def test_06_device(self):
+        images = self.catalog.get("embeddings").device["images"]
+
+        def runtime(gpus, **sets):
+            d = Deployment("demo", self.settings)
+            with mock.patch("teselia.deployment.Hardware.gpus", return_value=gpus):
+                d.plan(self.catalog.resolve(["embeddings"]), {f"embeddings.{k}": v for k, v in sets.items()})
+            return d, d.components["embeddings"]["runtime"]
+
+        # Sin GPU: auto → CPU sin aviso
+        d, rt = runtime({})
+        self.assertEqual(rt, {"device": "cpu", "image": images["cpu"]})
+        self.assertEqual(d.notes, [])
+        # GPU 8.6: imagen 86 y compose.gpu.yaml; el .env lleva imagen y dispositivo
+        d, rt = runtime({"0": "86"})
+        self.assertEqual(rt, {"device": "gpu", "image": images["gpu"]["86"]})
+        d.save(self.catalog)
+        self.assertTrue(d.compose_files()[-1].endswith("embeddings/compose.gpu.yaml"))
+        self.assertEqual(d.env()["EMBEDDINGS_IMAGE"], images["gpu"]["86"])
+        # device=cpu con GPU: CPU
+        self.assertEqual(runtime({"0": "86"}, device="cpu")[1]["device"], "cpu")
+        # Pide gpu sin GPU, o GPU sin imagen para su arquitectura: CPU con aviso
+        d, rt = runtime({}, device="gpu")
+        self.assertEqual(rt["device"], "cpu")
+        self.assertIn("no se detecta la GPU 0", d.notes[0])
+        d, rt = runtime({"0": "120"})
+        self.assertEqual(rt["device"], "cpu")
+        self.assertIn("compute capability 120", d.notes[0])
+        # Otra GPU (gpu_id) y valor no válido
+        self.assertEqual(runtime({"0": "75", "1": "89"}, gpu_id="1")[1]["image"], images["gpu"]["89"])
+        with self.assertRaisesRegex(ValueError, "no válido"):
+            runtime({}, device="tpu")
 
 
 if __name__ == "__main__":

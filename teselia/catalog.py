@@ -17,6 +17,7 @@ class Component:
     params: Dict[str, dict] = field(default_factory=dict)      # nombre: {default, description}
     secrets: List[str] = field(default_factory=list)
     outputs: Dict[str, str] = field(default_factory=dict)      # variable: plantilla ({host}, {port}, {password}...)
+    device: Dict = field(default_factory=dict)                 # {default, images: {cpu, gpu}}: dónde puede correr
 
     @classmethod
     def load(cls, folder: Path) -> "Component":
@@ -25,7 +26,19 @@ class Component:
             raise ValueError(f"{folder}/component.yaml: name debe ser {folder.name!r}")
         if not (folder / "compose.yaml").is_file():
             raise ValueError(f"{folder}: falta compose.yaml")
-        return cls(path=folder, **{k: v for k, v in data.items() if v is not None})
+        component = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
+        if component.device:
+            images = component.device.get("images", {})
+            if not set(images) & {"cpu", "gpu"}:
+                raise ValueError(f"{folder}/component.yaml: device.images necesita cpu, gpu o ambos")
+            # Opciones de todo componente con device (van primero en el catálogo)
+            component.params = {
+                "device": {"default": component.device.get("default", "auto"), "choices": ["auto", *images],
+                           "description": "Dónde corre (auto = GPU si hay, si no CPU)"},
+                **({"gpu_id": {"default": "0", "description": "Índice de la GPU (nvidia-smi)"}} if "gpu" in images
+                   else {}),
+                **component.params}
+        return component
 
 
 class Catalog:

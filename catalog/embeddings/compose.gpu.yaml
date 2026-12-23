@@ -1,0 +1,10 @@
+# Se suma a compose.yaml cuando el componente corre en GPU (device = gpu, o auto con GPU)
+services:
+  embeddings:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${EMBEDDINGS_GPU_ID}"]
+              capabilities: [gpu]

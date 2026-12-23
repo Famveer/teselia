@@ -1,0 +1,25 @@
+services:
+  embeddings:
+    image: ${EMBEDDINGS_IMAGE}
+    restart: unless-stopped
+    command:
+      - --model-id=${EMBEDDINGS_MODEL}
+      - --port=80
+      # Token: cada petición lleva Authorization: Bearer <api_key>
+      - --api-key=${EMBEDDINGS_API_KEY}
+    environment:
+      HF_TOKEN: "${TESELIA_HF_TOKEN}"
+      # Textos más largos que el máximo del modelo: se truncan
+      AUTO_TRUNCATE: "true"
+    ports:
+      - "${TESELIA_BIND}:${EMBEDDINGS_PORT}:80"
+    volumes:
+      # Caché de modelos compartida por los despliegues: cada modelo se descarga una vez
+      - ${TESELIA_HF_CACHE}/hub:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -H 'Authorization: Bearer ${EMBEDDINGS_API_KEY}' http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # La primera vez descarga el modelo
+      start_period: 15m

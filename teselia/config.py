@@ -25,3 +25,7 @@ class Settings:
         self.bind = get("TESELIA_BIND", "127.0.0.1")
         # Host que va en la ficha de conexión
         self.public_host = get("TESELIA_PUBLIC_HOST", "localhost")
+        # Caché de modelos de Hugging Face, compartida por todos los despliegues (cada modelo se descarga una vez)
+        self.hf_cache = ROOT / get("TESELIA_HF_CACHE", "cache/huggingface")
+        # Token de Hugging Face: solo para modelos privados o con acceso restringido
+        self.hf_token = get("TESELIA_HF_TOKEN", "")

@@ -1,47 +1,15 @@
-"""De punta a punta con Docker: levanta cache, storage y vectors en un despliegue temporal, prueba la ficha de
-conexión de cada uno y lo borra con sus datos."""
-import shutil
+"""De punta a punta con Docker: cache, storage y vectors, cada uno probado con su ficha de conexión."""
 import socket
-import subprocess
-import tempfile
 import unittest
 import urllib.error
 import urllib.request
-from pathlib import Path
 from urllib.parse import urlparse
 
-from teselia.catalog import Catalog
-from teselia.config import Settings
-from teselia.deployment import Deployment
-from teselia.drivers.docker import DockerDriver
+from tests.e2e import DeploymentTestCase
 
 
-@unittest.skipIf(shutil.which("docker") is None, "Docker no está instalado")
-class E2ETest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp())
-        settings = Settings()
-        settings.deployments_dir = cls.tmp
-        cls.catalog = Catalog(settings.catalog_dir)
-        cls.deployment = Deployment("e2e-test", settings)
-        cls.deployment.plan(cls.catalog.resolve(["cache", "storage", "vectors"]), {})
-        cls.deployment.save(cls.catalog)
-        cls.driver = DockerDriver()
-        try:
-            cls.driver.deploy(cls.deployment)
-        except Exception:
-            cls.tearDownClass()
-            raise
-        cls.outputs = cls.deployment.outputs(cls.catalog)
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.driver.destroy(cls.deployment, purge=True)
-        finally:
-            shutil.rmtree(cls.tmp, ignore_errors=True)
+class BaseComponentsTest(DeploymentTestCase):
+    COMPONENTS = ["cache", "storage", "vectors"]
 
     def test_01_cache(self):
         url = urlparse(self.outputs["CACHE_URL"])
@@ -64,14 +32,9 @@ class E2ETest(unittest.TestCase):
     def test_03_vectors(self):
         url = urlparse(self.outputs["VECTORS_URL"])
         socket.create_connection((url.hostname, url.port), timeout=5).close()
-        files = [arg for path in self.deployment.compose_files() for arg in ("-f", path)]
-        result = subprocess.run(
-            [*self.driver.docker, "compose", "-p", self.deployment.project, "--project-directory",
-             str(self.deployment.dir), "--env-file", str(self.deployment.dir / ".env"), *files, "exec", "-T",
-             "vectors", "psql", "-U", "teselia", "-d", "vectors", "-tAc",
-             "SELECT count(*) FROM pg_extension WHERE extname IN ('vector', 'pgcrypto')"],
-            capture_output=True, text=True, check=True)
-        self.assertEqual(result.stdout.strip(), "2")
+        count = self.compose("exec", "-T", "vectors", "psql", "-U", "teselia", "-d", "vectors", "-tAc",
+                             "SELECT count(*) FROM pg_extension WHERE extname IN ('vector', 'pgcrypto')")
+        self.assertEqual(count.strip(), "2")
 
 
 if __name__ == "__main__":

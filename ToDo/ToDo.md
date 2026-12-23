@@ -23,6 +23,18 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Componentes: `cache` (Valkey), `storage` (SeaweedFS, S3), `vectors` (PostgreSQL + pgvector)
 - [x] Probar: `make test` (sin Docker) y `make test-e2e` (levanta los tres componentes y los borra)
 
+## Fase 1
+
+- [x] `device` en la ficha (auto | cpu | gpu): imagen según la GPU detectada (compute capability), paso a CPU con
+  aviso, `compose.gpu.yaml` con la reserva de la GPU
+- [x] Caché de modelos compartida entre despliegues (`TESELIA_HF_CACHE`) y token de Hugging Face opcional
+- [x] `embeddings`: TEI con token (`--api-key`), modelo como opción; API propia y compatible con OpenAI
+- [ ] Probar: `make test` y `make test-e2e-embeddings`
+- [ ] `reranker`
+- [ ] `reader`: primera imagen propia (construir en local) y conexiones internas a sus dependencias (`storage`)
+- [ ] `llm`: una instancia (vllm en GPU, llama.cpp en CPU); el autoescalador, después
+- [ ] `rag`: webhook y endpoint de estado en vez de avisar a un backend; idioma configurable
+
 ## Pendientes conocidos
 
 - `storage`: sin buckets iniciales; el backend del usuario los crea con su cliente S3. Agregar un parámetro `buckets`

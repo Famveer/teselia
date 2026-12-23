@@ -28,7 +28,9 @@ class CLI:
             deps = f" (necesita: {', '.join(c.depends_on)})" if c.depends_on else ""
             print(f"{c.name:12} {c.title}{deps}\n{'':12} {c.description}")
             for param, spec in c.params.items():
-                print(f"{'':12} --set {c.name}.{param}=…  {spec.get('description', '')} (por defecto: {spec['default']})")
+                choices = f" ({' | '.join(spec['choices'])})" if spec.get("choices") else ""
+                print(f"{'':12} --set {c.name}.{param}=…  {spec.get('description', '')}{choices} "
+                      f"(por defecto: {spec['default']})")
 
     def deployments(self, _args) -> None:
         folder = self.settings.deployments_dir
@@ -44,6 +46,11 @@ class CLI:
         print(f"▶ {args.name}: {', '.join(c.name for c in components)}"
               + (f" (dependencias agregadas: {', '.join(extra)})" if extra else ""))
         deployment.plan(components, sets)
+        for note in deployment.notes:
+            print(f"· {note}")
+        for name, state in deployment.components.items():
+            if state["runtime"]:
+                print(f"· {name}: {state['runtime']['device']} ({state['runtime']['image']})")
         deployment.save(self.catalog)
         DockerDriver().deploy(deployment)
         print(f"✔ Listo. Ficha de conexión ({deployment.dir / 'connection.env'}):")
