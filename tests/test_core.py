@@ -121,6 +121,23 @@ class CoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no válido"):
             runtime({}, device="tpu")
 
+    def test_07_default_by_device(self):
+        model = self.catalog.get("reranker").params["model"]["default"]
+
+        def plan(gpus, d=None, **sets):
+            d = d or Deployment("demo", self.settings)
+            with mock.patch("teselia.deployment.Hardware.gpus", return_value=gpus):
+                d.plan(self.catalog.resolve(["reranker"]), {f"reranker.{k}": v for k, v in sets.items()})
+            return d
+
+        self.assertEqual(plan({}).components["reranker"]["params"]["model"], model["cpu"])
+        self.assertEqual(plan({"0": "86"}).components["reranker"]["params"]["model"], model["gpu"])
+        self.assertEqual(plan({"0": "86"}, model="otro/modelo").components["reranker"]["params"]["model"],
+                         "otro/modelo")
+        # Ya creado, se conserva aunque cambie el dispositivo
+        d = plan({"0": "86"})
+        self.assertEqual(plan({}, d).components["reranker"]["params"]["model"], model["gpu"])
+
 
 if __name__ == "__main__":
     unittest.main()

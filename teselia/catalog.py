@@ -27,6 +27,11 @@ class Component:
         if not (folder / "compose.yaml").is_file():
             raise ValueError(f"{folder}: falta compose.yaml")
         component = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
+        devices = set(component.device.get("images", {}))
+        for param, spec in component.params.items():
+            if isinstance(spec["default"], dict) and set(spec["default"]) != devices:
+                raise ValueError(f"{folder}/component.yaml: {param}.default por dispositivo necesita "
+                                 f"{' y '.join(sorted(devices)) or 'la sección device'}")
         if component.device:
             images = component.device.get("images", {})
             if not set(images) & {"cpu", "gpu"}:

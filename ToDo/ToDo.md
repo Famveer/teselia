@@ -29,8 +29,10 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   aviso, `compose.gpu.yaml` con la reserva de la GPU
 - [x] Caché de modelos compartida entre despliegues (`TESELIA_HF_CACHE`) y token de Hugging Face opcional
 - [x] `embeddings`: TEI con token (`--api-key`), modelo como opción; API propia y compatible con OpenAI
-- [ ] Probar: `make test` y `make test-e2e-embeddings`
-- [ ] `reranker`
+- [x] Probar: `make test` y `make test-e2e-embeddings`
+- [x] Opciones con valor por defecto según el dispositivo (`default: {cpu: ..., gpu: ...}`)
+- [x] `reranker`: TEI con cross-encoder (mmarco en CPU, bge-reranker-v2-m3 en GPU)
+- [ ] Probar: `make test` y `make test-e2e-reranker`
 - [ ] `reader`: primera imagen propia (construir en local) y conexiones internas a sus dependencias (`storage`)
 - [ ] `llm`: una instancia (vllm en GPU, llama.cpp en CPU); el autoescalador, después
 - [ ] `rag`: webhook y endpoint de estado en vez de avisar a un backend; idioma configurable

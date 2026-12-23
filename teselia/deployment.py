@@ -57,18 +57,21 @@ class Deployment:
         planned = {}
         for c in components:
             old = self.components.get(c.name, {})
-            params = {k: str(spec["default"]) for k, spec in c.params.items()}
+            params = {k: spec["default"] for k, spec in c.params.items()}
             params.update({k: v for k, v in old.get("params", {}).items() if k in c.params})
             params.update({k.partition(".")[2]: v for k, v in sets.items() if k.partition(".")[0] == c.name})
             for key, value in params.items():
                 choices = c.params[key].get("choices")
                 if choices and value not in choices:
                     raise ValueError(f"{c.name}.{key}={value} no válido ({' | '.join(choices)})")
+            runtime = self._runtime(c, params)
+            # Por defecto según el dispositivo ({cpu: ..., gpu: ...}): se resuelve al crearse y luego se conserva
+            params = {k: str(v[runtime["device"]] if isinstance(v, dict) else v) for k, v in params.items()}
             planned[c.name] = {
                 "params": params,
                 "secrets": {s: old.get("secrets", {}).get(s) or secrets.token_hex(24) for s in c.secrets},
                 "ports": {p: old.get("ports", {}).get(p) or self._free_port(used) for p in c.ports},
-                "runtime": self._runtime(c, params),
+                "runtime": runtime,
             }
         self.components = planned
 

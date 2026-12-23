@@ -29,8 +29,11 @@ class CLI:
             print(f"{c.name:12} {c.title}{deps}\n{'':12} {c.description}")
             for param, spec in c.params.items():
                 choices = f" ({' | '.join(spec['choices'])})" if spec.get("choices") else ""
+                default = spec["default"]
+                if isinstance(default, dict):
+                    default = " · ".join(f"{device}: {value}" for device, value in default.items())
                 print(f"{'':12} --set {c.name}.{param}=…  {spec.get('description', '')}{choices} "
-                      f"(por defecto: {spec['default']})")
+                      f"(por defecto: {default})")
 
     def deployments(self, _args) -> None:
         folder = self.settings.deployments_dir
