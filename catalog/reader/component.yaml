@@ -10,6 +10,9 @@ params:
   workers: {default: 2, description: Documentos que se leen a la vez (un proceso cada uno; los demás esperan turno)}
   ocr_languages: {default: spa+por+eng, description: "Idiomas del OCR de Tesseract (instalados: spa, por, eng)"}
   ocr_workers: {default: 4, description: Páginas escaneadas que se pasan por OCR a la vez en cada documento}
+# Memoria aproximada (GB): sube con el OCR de PDF escaneados (ocr_workers páginas a la vez)
+resources:
+  cpu: {ram_gb: 1.5}
 secrets: [api_key]
 outputs:
   READER_URL: "http://{host}:{port}"

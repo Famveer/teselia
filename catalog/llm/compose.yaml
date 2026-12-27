@@ -1,0 +1,17 @@
+# Común a los dos motores; el motor se suma con compose.single.yaml (llama.cpp) o compose.multi.yaml (vllm)
+services:
+  llm:
+    image: ${LLM_IMAGE}
+    restart: unless-stopped
+    environment:
+      HF_TOKEN: "${TESELIA_HF_TOKEN}"
+    ports:
+      - "${TESELIA_BIND}:${LLM_PORT}:8000"
+    healthcheck:
+      # /health no pide token; llama.cpp trae curl, vllm python3
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/health || python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # La primera vez descarga el modelo (y vllm lo compila)
+      start_period: 30m

@@ -8,6 +8,9 @@ ports:
 # Opciones que el usuario puede cambiar (--set cache.maxmemory=1gb)
 params:
   maxmemory: {default: 256mb, description: Memoria máxima; al llenarse rechaza escrituras en vez de borrar datos}
+# Memoria aproximada (GB): sube con los datos, hasta maxmemory
+resources:
+  cpu: {ram_gb: 0.3}
 # Claves que Teselia genera al crear el despliegue y conserva en los siguientes
 secrets: [password]
 # Ficha de conexión: lo que el usuario pone en su backend ({host}, puertos, claves y opciones)

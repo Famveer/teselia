@@ -1,0 +1,18 @@
+# llama.cpp (llama-server): descarga el GGUF (-hf repo:cuantización) a la caché compartida. -c es el contexto de todos
+# los slots juntos. En la imagen de CPU, -ngl se ignora
+services:
+  llm:
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        exec /app/llama-server -hf "$$LLM_MODEL" --alias "$$LLM_MODEL" --host 0.0.0.0 --port 8000 --jinja
+        -ngl 999 -np "$$LLM_SLOTS" -c "$$((LLM_CONTEXT * LLM_SLOTS))" --api-key "$$LLM_API_KEY"
+    environment:
+      LLM_MODEL: "${LLM_MODEL}"
+      LLM_CONTEXT: "${LLM_CONTEXT}"
+      LLM_SLOTS: "${LLM_SLOTS}"
+      LLM_API_KEY: "${LLM_API_KEY}"
+      HF_HOME: /cache
+      LLAMA_CACHE: /cache/llama.cpp
+    volumes:
+      - ${TESELIA_HF_CACHE}:/cache

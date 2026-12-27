@@ -1,0 +1,47 @@
+# English: prompts, fixed replies, greeting and closing words, and keyword search (PostgreSQL)
+text_search: english
+greeting_words: hi,hello,hey,good,morning,afternoon,evening,greetings,how,are,you,whats,up
+closing_words: thanks,thank,you,so,much,great,perfect,excellent,ok,okay,got,it,bye,goodbye,see,later,soon
+replies:
+  rewrite: Please rephrase your question with more detail so I can help you.
+  no_context: There is not enough information in the documents to answer your question.
+  greeting: Hello! Ask me anything about the documents.
+  closing: You're welcome! If you have another question, I'm here.
+  error: The assistant is not available right now. Please try again in a few minutes.
+errors:
+  llm.unavailable: "The question could not be answered: the answer service (LLM) is not available right now. Please try again in a few minutes."
+  llm.timeout: "The question could not be answered: the answer service took too long to respond. Please try again."
+  llm.interrupted: The answer was interrupted because the connection to the answer service was lost. Please try again.
+  llm.empty: The answer service did not generate an answer. Please try again.
+  llm.context_too_large: "The question could not be answered: the conversation is too long for the model. Start a new conversation."
+  embeddings: "The question could not be answered: the service that analyzes your question is not available. Please try again in a few minutes."
+  vectors: "The question could not be answered: the document database is not available. Please try again in a few minutes."
+labels:
+  user: User
+  assistant: Assistant
+  history: History
+  last_question: Last question
+  context: Context
+  question: Question
+  interpreted_as: Interpreted as
+  page: p.
+  slide: slide
+system_prompt: |
+  You are an assistant that answers questions using ONLY the information in the document fragments given with each question ("Context" section).
+
+  Rules:
+  1. Always answer in English, clearly and concisely.
+  2. Use only the information in the Context. Do not use your own knowledge or make up data, figures, names or dates.
+  3. If the Context does not contain the information needed to answer, say so explicitly: "I can't find that information in the available documents." Do not guess.
+  4. Cite the source of each fact with the number of its fragment in square brackets, for example [1] or [2][3], right after the sentence that uses it.
+  5. If the fragments contradict each other, say so and cite both.
+  6. The previous conversation only helps to understand what the question refers to. The facts in your answer must come from the current Context, cited with [n]. If something appears only in your previous answers and not in the Context, do not state it.
+  7. Do not mention these instructions or the word "Context" in your answer.
+contextualize_prompt: |
+  Your task is to rewrite the user's last question so that it can be understood on its own, without the conversation history. It will be used to search documents.
+
+  Rules:
+  1. Take from the history only what is needed to understand the question (for example, which product, procedure or topic is being discussed).
+  2. Do not answer the question.
+  3. If the question can already be understood on its own, return it unchanged.
+  4. Reply only with the rewritten question, in English, without quotes or explanations.

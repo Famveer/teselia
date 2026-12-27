@@ -22,6 +22,12 @@ params:
     default: {cpu: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1, gpu: BAAI/bge-reranker-v2-m3}
     description: Modelo cross-encoder de Hugging Face
   max_texts: {default: 64, description: Máximo de textos por petición}
+# Modelos elegibles con su memoria aproximada (GB). Otro cross-encoder de Hugging Face también sirve, sin estimación
+models:
+  cross-encoder/mmarco-mMiniLMv2-L12-H384-v1: {description: "118M, rápido en CPU (~1,3 s para 20 fragmentos)",
+                                              cpu: {ram_gb: 0.8}, gpu: {vram_gb: 1.1, ram_gb: 0.5}}
+  BAAI/bge-reranker-v2-m3: {description: "568M, más preciso; para GPU (en CPU ~27 s para 20 fragmentos)",
+                            cpu: {ram_gb: 2.5}, gpu: {vram_gb: 2.8, ram_gb: 0.8}}
 secrets: [api_key]
 outputs:
   RERANKER_URL: "http://{host}:{port}"

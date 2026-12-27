@@ -1,0 +1,10 @@
+# Se suma cuando corre en GPU (los dos motores)
+services:
+  llm:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${LLM_GPU_ID}"]
+              capabilities: [gpu]

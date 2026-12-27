@@ -1,7 +1,19 @@
-"""Catálogo de componentes: una carpeta por componente en catalog/, con su ficha (component.yaml) y su compose.yaml."""
+"""Catálogo de componentes: una carpeta por componente en catalog/, con su ficha (component.yaml) y su compose.yaml.
+
+Partes opcionales de la ficha:
+  optional_depends_on  componentes que usa si están en el despliegue (no se agregan solos): su compose.yaml lee sus
+             variables con ${VAR:-} y no los pone en depends_on
+  device     dónde puede correr: {default, images: {cpu: imagen, gpu: imagen | {compute capability: imagen} |
+             [{min_cuda, image}, ...]}} (la primera regla cuyo min_cuda soporte el driver)
+  resources  memoria aproximada si no elige modelo: {cpu: {ram_gb}, gpu: {vram_gb, ram_gb}}
+  models     modelos elegibles (opción model) con su memoria por dispositivo; kv_gb_per_1k se multiplica por las
+             opciones context (tokens) y slots: {modelo: {description, cpu: {...}, gpu: {...}}}
+  variant    una opción que cambia el motor: {param, default, description, options: {opción: {title, device,
+             models, params (valores por defecto propios), fallback (opción si esta no puede correr aquí)}}}
+"""
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import yaml
 
@@ -13,11 +25,22 @@ class Component:
     description: str
     path: Path
     depends_on: List[str] = field(default_factory=list)
+    optional_depends_on: List[str] = field(default_factory=list)
     ports: Dict[str, int] = field(default_factory=dict)        # nombre: puerto del contenedor
-    params: Dict[str, dict] = field(default_factory=dict)      # nombre: {default, description}
+    params: Dict[str, dict] = field(default_factory=dict)      # nombre: {default, description, choices}
     secrets: List[str] = field(default_factory=list)
     outputs: Dict[str, str] = field(default_factory=dict)      # variable: plantilla ({host}, {port}, {password}...)
-    device: Dict = field(default_factory=dict)                 # {default, images: {cpu, gpu}}: dónde puede correr
+    device: Dict = field(default_factory=dict)
+    resources: Dict = field(default_factory=dict)
+    models: Dict = field(default_factory=dict)
+    variant: Dict = field(default_factory=dict)
+
+    def profile(self, option: Optional[str] = None) -> dict:
+        """device, models, valores por defecto y respaldo de una opción de la variante (sin opción: los del
+        componente)."""
+        o = self.variant.get("options", {}).get(option, {}) if option else {}
+        return {"device": o.get("device", self.device), "models": o.get("models", self.models),
+                "params": o.get("params", {}), "fallback": o.get("fallback")}
 
     @classmethod
     def load(cls, folder: Path) -> "Component":
@@ -26,24 +49,31 @@ class Component:
             raise ValueError(f"{folder}/component.yaml: name debe ser {folder.name!r}")
         if not (folder / "compose.yaml").is_file():
             raise ValueError(f"{folder}: falta compose.yaml")
-        component = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
-        devices = set(component.device.get("images", {}))
-        for param, spec in component.params.items():
-            if isinstance(spec["default"], dict) and set(spec["default"]) != devices:
-                raise ValueError(f"{folder}/component.yaml: {param}.default por dispositivo necesita "
-                                 f"{' y '.join(sorted(devices)) or 'la sección device'}")
-        if component.device:
-            images = component.device.get("images", {})
-            if not set(images) & {"cpu", "gpu"}:
-                raise ValueError(f"{folder}/component.yaml: device.images necesita cpu, gpu o ambos")
-            # Opciones de todo componente con device (van primero en el catálogo)
-            component.params = {
-                "device": {"default": component.device.get("default", "auto"), "choices": ["auto", *images],
-                           "description": "Dónde corre (auto = GPU si hay, si no CPU)"},
-                **({"gpu_id": {"default": "0", "description": "Índice de la GPU (nvidia-smi)"}} if "gpu" in images
-                   else {}),
-                **component.params}
-        return component
+        c = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
+        options = list(c.variant.get("options", {}))
+        profiles = [c.profile(o) for o in options] or [c.profile()]
+        devices = set().union(*(p["device"].get("images", {}) for p in profiles))
+        if any(p["device"] for p in profiles) and not devices & {"cpu", "gpu"}:
+            raise ValueError(f"{folder}/component.yaml: device.images necesita cpu, gpu o ambos")
+        for where, defaults in [("params", {k: s["default"] for k, s in c.params.items()}),
+                                *((f"variant.options.{o}.params", c.profile(o)["params"]) for o in options)]:
+            for param, default in defaults.items():
+                if isinstance(default, dict) and not set(default) <= devices:
+                    raise ValueError(f"{folder}/component.yaml: {where}.{param} por dispositivo: "
+                                     f"{', '.join(default)} (hay: {', '.join(sorted(devices)) or 'ninguno'})")
+        # Opciones agregadas por Teselia (van primero en el catálogo)
+        added = {}
+        if devices:
+            added["device"] = {"default": profiles[0]["device"].get("default", "auto"),
+                               "choices": ["auto", *sorted(devices)],
+                               "description": "Dónde corre (auto = GPU si hay, si no CPU)"}
+            if "gpu" in devices:
+                added["gpu_id"] = {"default": "0", "description": "Índice de la GPU (nvidia-smi)"}
+        if c.variant:
+            added[c.variant["param"]] = {"default": c.variant.get("default", options[0]), "choices": options,
+                                         "description": c.variant.get("description", "")}
+        c.params = {**added, **c.params}
+        return c
 
 
 class Catalog:
@@ -58,7 +88,8 @@ class Catalog:
         return self.components[name]
 
     def resolve(self, names: List[str]) -> List[Component]:
-        """Los componentes pedidos más sus dependencias, cada dependencia antes de quien la usa."""
+        """Los componentes pedidos más sus dependencias, cada dependencia antes de quien la usa (también las
+        opcionales que se pidieron)."""
         order: List[Component] = []
         done, visiting = set(), []
 
@@ -69,7 +100,7 @@ class Catalog:
                 raise ValueError(f"Dependencia circular: {' → '.join(visiting + [name])}")
             visiting.append(name)
             component = self.get(name)
-            for dependency in component.depends_on:
+            for dependency in component.depends_on + [o for o in component.optional_depends_on if o in names]:
                 visit(dependency)
             visiting.pop()
             done.add(name)

@@ -15,6 +15,7 @@ from teselia.drivers.docker import DockerDriver
 @unittest.skipIf(shutil.which("docker") is None, "Docker no está instalado")
 class DeploymentTestCase(unittest.TestCase):
     COMPONENTS = []
+    SETS = {}          # opciones (componente.opción: valor)
     NAME = "e2e-test"
 
     @classmethod
@@ -26,7 +27,7 @@ class DeploymentTestCase(unittest.TestCase):
         settings.deployments_dir = cls.tmp
         cls.catalog = Catalog(settings.catalog_dir)
         cls.deployment = Deployment(cls.NAME, settings)
-        cls.deployment.plan(cls.catalog.resolve(cls.COMPONENTS), {})
+        cls.deployment.plan(cls.catalog.resolve(cls.COMPONENTS), cls.SETS)
         cls.deployment.save(cls.catalog)
         cls.driver = DockerDriver()
         try:

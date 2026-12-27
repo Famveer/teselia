@@ -5,15 +5,25 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from teselia.budget import Budget
 from teselia.catalog import Catalog
 from teselia.config import Settings
 from teselia.deployment import Deployment
+from teselia.hardware import GPU, Hardware, Host
 
 
-def fake_component(folder: Path, name: str, depends_on=()) -> None:
+def host(cuda=None, vram_free=23.0):
+    """Máquina simulada: sin cuda, sin GPU; con cuda, una RTX 3090 (compute capability 8.6)."""
+    gpus = [GPU("0", "RTX 3090", 24.0, vram_free, "86")] if cuda else []
+    return Host(cpu="cpu", cpus=8, ram_total_gb=32, ram_free_gb=16, driver="550" if cuda else None, cuda=cuda,
+                gpus=gpus)
+
+
+def fake_component(folder: Path, name: str, depends_on=(), optional=()) -> None:
     (folder / name).mkdir()
     (folder / name / "component.yaml").write_text(f"name: {name}\ntitle: {name}\ndescription: prueba\n"
-                                                  f"depends_on: {list(depends_on)}\n")
+                                                  f"depends_on: {list(depends_on)}\n"
+                                                  f"optional_depends_on: {list(optional)}\n")
     (folder / name / "compose.yaml").write_text("services: {}\n")
 
 
@@ -42,9 +52,14 @@ class CoreTest(unittest.TestCase):
         fake_component(folder, "a", ["b", "c"])
         fake_component(folder, "x", ["y"])
         fake_component(folder, "y", ["x"])
+        fake_component(folder, "o")
+        fake_component(folder, "r", ["c"], optional=["o"])
         catalog = Catalog(folder)
         self.assertEqual([c.name for c in catalog.resolve(["a"])], ["c", "b", "a"])
         self.assertEqual([c.name for c in catalog.resolve(["c", "a"])], ["c", "b", "a"])
+        # Opcional: no se agrega sola; si se pide, va antes de quien la usa
+        self.assertEqual([c.name for c in catalog.resolve(["r"])], ["c", "r"])
+        self.assertEqual([c.name for c in catalog.resolve(["r", "o"])], ["c", "o", "r"])
         with self.assertRaisesRegex(ValueError, "circular"):
             catalog.resolve(["x"])
 
@@ -137,6 +152,66 @@ class CoreTest(unittest.TestCase):
         # Ya creado, se conserva aunque cambie el dispositivo
         d = plan({"0": "86"})
         self.assertEqual(plan({}, d).components["reranker"]["params"]["model"], model["gpu"])
+
+    def plan_llm(self, machine, d=None, **sets):
+        d = d or Deployment("demo", self.settings)
+        with mock.patch.object(Hardware, "detect", return_value=machine):
+            d.plan(self.catalog.resolve(["llm"]), {f"llm.{k}": v for k, v in sets.items()})
+        return d, d.components["llm"]
+
+    def test_08_gpu_image_by_cuda(self):
+        for cuda, tag in (("12.4", "server-cuda-b8580"), ("12.6", "server-cuda-b8580"), ("12.8", "server-cuda-b13642"),
+                          ("13.0", "server-cuda13-b13642")):
+            _, llm = self.plan_llm(host(cuda))
+            self.assertEqual(llm["runtime"]["image"], f"ghcr.io/ggml-org/llama.cpp:{tag}", cuda)
+        # Driver demasiado viejo: CPU con aviso
+        d, llm = self.plan_llm(host("12.2"))
+        self.assertEqual(llm["runtime"]["device"], "cpu")
+        self.assertIn("CUDA 12.2 y hace falta al menos 12.4", d.notes[0])
+
+    def test_09_variant(self):
+        # single (por defecto): llama.cpp; modelo y slots de la opción según el dispositivo
+        d, llm = self.plan_llm(host())
+        self.assertEqual((llm["runtime"]["variant"], llm["params"]["model"], llm["params"]["slots"]),
+                         ("single", "unsloth/Qwen3-1.7B-GGUF:Q4_K_M", "2"))
+        # multi con GPU y CUDA 12.4: vllm 0.8.5, su modelo, y la parte de la GPU que reserva
+        d, llm = self.plan_llm(host("12.4"), users="multi")
+        self.assertEqual((llm["runtime"]["variant"], llm["runtime"]["image"], llm["params"]["model"]),
+                         ("multi", "vllm/vllm-openai:v0.8.5.post1", "Qwen/Qwen3-4B-Instruct-2507"))
+        est = Budget.estimate(self.catalog.get("llm"), llm)["vram_gb"]
+        self.assertEqual(llm["runtime"]["vram_fraction"], f"{est / 24 + 0.03:.2f}")
+        d.save(self.catalog)
+        self.assertEqual([f.rsplit("/", 1)[1] for f in d.compose_files()],
+                         ["compose.yaml", "compose.multi.yaml", "compose.gpu.yaml"])
+        self.assertEqual(d.env()["LLM_VRAM_FRACTION"], llm["runtime"]["vram_fraction"])
+        # Volver a single en el mismo despliegue: el modelo de vllm no sirve, vuelve el de llama.cpp
+        _, llm = self.plan_llm(host("12.4"), d, users="single")
+        self.assertEqual(llm["params"]["model"], "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M")
+        # multi sin GPU, o con device=cpu: respaldo single en CPU, con aviso
+        for machine, sets in ((host(), {}), (host("12.4"), {"device": "cpu"})):
+            d, llm = self.plan_llm(machine, users="multi", **sets)
+            self.assertEqual((llm["runtime"]["variant"], llm["runtime"]["device"]), ("single", "cpu"))
+            self.assertIn("users=multi no disponible", d.notes[0])
+        # Un modelo elegido a mano se respeta
+        _, llm = self.plan_llm(host("12.4"), model="unsloth/Qwen3-8B-GGUF:Q4_K_M")
+        self.assertEqual(llm["params"]["model"], "unsloth/Qwen3-8B-GGUF:Q4_K_M")
+
+    def test_10_budget(self):
+        machine = host("12.4", vram_free=5.0)
+        d = Deployment("demo", self.settings)
+        with mock.patch.object(Hardware, "detect", return_value=machine):
+            d.plan(self.catalog.resolve(["embeddings", "llm", "cache"]), {"llm.context": "4096", "llm.slots": "1"})
+        rows, warnings = Budget(self.catalog, machine).report(d.components)
+        est = {name: e for name, _, e in rows}
+        # llm: 3,3 GB + 0,15 GB por cada 1000 tokens × 4096 × 1 slot
+        self.assertEqual(est["llm"], {"vram_gb": round(3.3 + 0.15 * 4.096, 1), "ram_gb": 0.5})
+        self.assertEqual(est["cache"], {"vram_gb": 0, "ram_gb": 0.3})
+        self.assertEqual(est["total"]["vram_gb"], round(est["embeddings"]["vram_gb"] + est["llm"]["vram_gb"], 1))
+        self.assertIn("GPU 0: se necesitan", warnings[0])
+        # Modelo fuera de la lista: memoria desconocida
+        with mock.patch.object(Hardware, "detect", return_value=machine):
+            d.plan(self.catalog.resolve(["embeddings"]), {"embeddings.model": "otro/modelo"})
+        self.assertIn("memoria desconocida", Budget(self.catalog, machine).report(d.components)[1][0])
 
 
 if __name__ == "__main__":

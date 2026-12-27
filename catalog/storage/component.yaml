@@ -5,6 +5,9 @@ depends_on: []
 ports:
   port: 8333
 params: {}
+# Memoria aproximada (GB)
+resources:
+  cpu: {ram_gb: 0.3}
 secrets: [access_key, secret_key]
 outputs:
   S3_ENDPOINT: "http://{host}:{port}"

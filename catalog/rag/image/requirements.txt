@@ -1,0 +1,19 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+uvicorn-worker==0.3.0
+gunicorn==23.0.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-multipart==0.0.20
+pyyaml==6.0.2
+psycopg2-binary==2.9.10
+redis==5.2.1
+# Cola de trabajos (ingesta)
+rq==2.1.0
+# Archivos en S3 (componente storage)
+boto3==1.35.90
+# Fragmentación: tokenizador del modelo de embeddings
+tokenizers==0.21.0
+# Grafo de la conversación
+langgraph==0.6.11
+requests==2.32.3

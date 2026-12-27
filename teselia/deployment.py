@@ -6,21 +6,32 @@ Todo queda en deployments/<nombre>/ para poder revisarlo:
   connection.env    ficha de conexión para el backend del usuario
   components/       copia de cada componente del catálogo (lo que se levantó)
 
-Componentes con device (cpu/gpu): la imagen sale de la GPU detectada; compose.gpu.yaml, si existe, se suma con GPU.
+Componentes con device (cpu/gpu): la imagen sale de la GPU detectada (arquitectura y CUDA del driver). Archivos de
+compose que se suman si existen: compose.<opción de la variante>.yaml, compose.gpu.yaml (con GPU) y
+compose.<opción>.gpu.yaml.
 """
 import re
 import secrets
 import shutil
 import socket
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 import yaml
 
+from teselia.budget import Budget
 from teselia.catalog import Catalog, Component
 from teselia.config import Settings
 from teselia.hardware import Hardware
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
+
+
+class Unavailable(ValueError):
+    """El componente (o una opción de su variante) no puede correr en este hardware."""
+
+
+def version(text: str) -> tuple:
+    return tuple(int(part) for part in str(text).split(".") if part.isdigit())
 
 
 class Deployment:
@@ -57,22 +68,35 @@ class Deployment:
         planned = {}
         for c in components:
             old = self.components.get(c.name, {})
+            kept = {k: v for k, v in old.get("params", {}).items() if k in c.params}
+            chosen_now = {k.partition(".")[2]: v for k, v in sets.items() if k.partition(".")[0] == c.name}
             params = {k: spec["default"] for k, spec in c.params.items()}
-            params.update({k: v for k, v in old.get("params", {}).items() if k in c.params})
-            params.update({k.partition(".")[2]: v for k, v in sets.items() if k.partition(".")[0] == c.name})
+            params.update(kept)
+            params.update(chosen_now)
             for key, value in params.items():
                 choices = c.params[key].get("choices")
                 if choices and value not in choices:
                     raise ValueError(f"{c.name}.{key}={value} no válido ({' | '.join(choices)})")
-            runtime = self._runtime(c, params)
+            runtime = self._resolve(c, params)
+            # Valores por defecto de la opción de la variante que corre: donde no hay valor propio, o todos si cambió
+            # de opción (los de la anterior, p. ej. su modelo, no sirven en el otro motor)
+            changed = runtime.get("variant") != old.get("runtime", {}).get("variant")
+            for key, default in c.profile(runtime.get("variant"))["params"].items():
+                if key not in chosen_now and (key not in kept or changed):
+                    params[key] = default
             # Por defecto según el dispositivo ({cpu: ..., gpu: ...}): se resuelve al crearse y luego se conserva
-            params = {k: str(v[runtime["device"]] if isinstance(v, dict) else v) for k, v in params.items()}
-            planned[c.name] = {
+            device = runtime.get("device", "cpu")
+            params = {k: str(v[device] if isinstance(v, dict) else v) for k, v in params.items()}
+            state = {
                 "params": params,
                 "secrets": {s: old.get("secrets", {}).get(s) or secrets.token_hex(24) for s in c.secrets},
                 "ports": {p: old.get("ports", {}).get(p) or self._free_port(used) for p in c.ports},
                 "runtime": runtime,
             }
+            # Solo para quien reserva la GPU por adelantado (vllm: ${LLM_VRAM_FRACTION} en su compose)
+            if device == "gpu" and any("_VRAM_FRACTION}" in f.read_text() for f in c.path.glob("compose*.yaml")):
+                runtime["vram_fraction"] = self._vram_fraction(c, state)
+            planned[c.name] = state
         self.components = planned
 
     def env(self) -> Dict[str, str]:
@@ -100,9 +124,12 @@ class Deployment:
         files = []
         for name, state in self.components.items():
             folder = self.dir / "components" / name
-            files.append(str(folder / "compose.yaml"))
-            if state.get("runtime", {}).get("device") == "gpu" and (folder / "compose.gpu.yaml").is_file():
-                files.append(str(folder / "compose.gpu.yaml"))
+            runtime = state.get("runtime", {})
+            variant, gpu = runtime.get("variant"), runtime.get("device") == "gpu"
+            for file in ("compose.yaml", variant and f"compose.{variant}.yaml", gpu and "compose.gpu.yaml",
+                         variant and gpu and f"compose.{variant}.gpu.yaml"):
+                if file and (folder / file).is_file():
+                    files.append(str(folder / file))
         return files
 
     def save(self, catalog: Catalog) -> None:
@@ -123,26 +150,71 @@ class Deployment:
     def delete(self) -> None:
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def _runtime(self, c: Component, params: Dict[str, str]) -> Dict[str, str]:
-        """Dispositivo e imagen de un componente con device: GPU si se pide (o auto) y hay una con imagen para su
-        arquitectura; si no, CPU (con aviso si se pidió gpu o la GPU no tiene imagen). Sin imagen de CPU: error."""
-        if not c.device:
+    def _resolve(self, c: Component, params: Dict[str, str]) -> Dict[str, str]:
+        """Dispositivo, imagen y opción de la variante con que corre el componente. Si la opción elegida no puede
+        correr aquí (p. ej. vllm sin GPU o con un driver viejo), pasa a su respaldo con aviso."""
+        option = params.get(c.variant["param"]) if c.variant else None
+        tried = []
+        while True:
+            profile = c.profile(option)
+            try:
+                runtime = self._device(c.name, profile["device"], params)
+            except Unavailable as e:
+                if not profile["fallback"] or profile["fallback"] in tried:
+                    raise Unavailable(f"{c.name}{f' ({option})' if option else ''} no puede correr aquí: {e}")
+                self.notes.append(f"{c.name}: {c.variant['param']}={option} no disponible ({e}), "
+                                  f"usa {profile['fallback']}")
+                tried.append(option)
+                option = profile["fallback"]
+                continue
+            return {**runtime, **({"variant": option} if c.variant else {})}
+
+    def _device(self, name: str, spec: dict, params: Dict[str, str]) -> Dict[str, str]:
+        """GPU si se pide (o auto) y hay una imagen para su arquitectura y su driver; si no, CPU (con aviso si se
+        pidió gpu o la GPU no tiene imagen). Sin imagen de CPU: Unavailable."""
+        if not spec:
             return {}
-        wanted, images = params["device"], c.device["images"]
+        wanted, images = params["device"], spec["images"]
         cap, reason = None, ""
         if wanted in ("auto", "gpu") and "gpu" in images:
             gpu_id = params["gpu_id"]
             cap = Hardware.gpus().get(gpu_id)
-            image = images["gpu"].get(cap) if isinstance(images["gpu"], dict) else images["gpu"]
-            if cap and image:
-                return {"device": "gpu", "image": image}
-            reason = (f"sin imagen para la GPU {gpu_id} (compute capability {cap}; hay: {', '.join(images['gpu'])})"
-                      if cap else f"no se detecta la GPU {gpu_id} (nvidia-smi)")
+            if cap:
+                image, reason = self._gpu_image(images["gpu"], cap)
+                if image:
+                    return {"device": "gpu", "image": image}
+                reason = f"GPU {gpu_id}: {reason}"
+            else:
+                reason = f"no se detecta la GPU {gpu_id} (nvidia-smi)"
         if "cpu" not in images:
-            raise ValueError(f"{c.name} necesita GPU: {reason}")
+            raise Unavailable(reason or "necesita GPU")
         if reason and (wanted == "gpu" or cap):
-            self.notes.append(f"{c.name}: {reason}, corre en CPU")
+            self.notes.append(f"{name}: {reason}, corre en CPU")
         return {"device": "cpu", "image": images["cpu"]}
+
+    @staticmethod
+    def _gpu_image(spec, cap: str) -> Tuple[Optional[str], str]:
+        """(imagen, motivo si no hay): una imagen fija, una por compute capability o la primera regla cuyo min_cuda
+        soporte el driver."""
+        if isinstance(spec, str):
+            return spec, ""
+        if isinstance(spec, dict):
+            return spec.get(cap), f"sin imagen para compute capability {cap} (hay: {', '.join(spec)})"
+        cuda = Hardware.detect().cuda
+        for rule in spec:
+            if cuda and version(cuda) >= version(rule["min_cuda"]):
+                return rule["image"], ""
+        return None, (f"el driver soporta CUDA {cuda or '?'} y hace falta al menos "
+                      f"{min((str(r['min_cuda']) for r in spec), key=version)}")
+
+    def _vram_fraction(self, c: Component, state: dict) -> str:
+        """Parte de la VRAM total de su GPU que usaría (vllm la reserva por adelantado: --gpu-memory-utilization)."""
+        gpu = next((g for g in Hardware.detect().gpus if g.index == state["params"]["gpu_id"]), None)
+        est = Budget.estimate(c, state)
+        if not (gpu and est and gpu.vram_total_gb):
+            self.notes.append(f"{c.name}: sin estimación de memoria, se reserva el 85% de la GPU")
+            return "0.85"
+        return f"{min(0.95, est['vram_gb'] / gpu.vram_total_gb + 0.03):.2f}"
 
     @staticmethod
     def _write(path, text: str) -> None:

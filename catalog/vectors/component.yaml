@@ -6,6 +6,9 @@ ports:
   port: 5432
 params:
   shared_buffers: {default: 256MB, description: Memoria de PostgreSQL para datos en caché (shared_buffers)}
+# Memoria aproximada (GB): shared_buffers más las conexiones
+resources:
+  cpu: {ram_gb: 0.6}
 secrets: [password]
 outputs:
   VECTORS_URL: "postgresql://teselia:{password}@{host}:{port}/vectors"

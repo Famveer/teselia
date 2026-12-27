@@ -1,0 +1,17 @@
+# vllm (servidor compatible con OpenAI): reserva al arrancar la parte de la GPU que calculó Teselia
+# (LLM_VRAM_FRACTION: modelo + caché de context × slots), así deja lugar a embeddings y reranker
+services:
+  llm:
+    command:
+      - --model=${LLM_MODEL}
+      - --served-model-name=${LLM_MODEL}
+      - --host=0.0.0.0
+      - --port=8000
+      - --max-model-len=${LLM_CONTEXT}
+      - --max-num-seqs=${LLM_SLOTS}
+      - --gpu-memory-utilization=${LLM_VRAM_FRACTION}
+      - --api-key=${LLM_API_KEY}
+    # Memoria compartida entre los procesos de vllm
+    shm_size: 2g
+    volumes:
+      - ${TESELIA_HF_CACHE}/hub:/root/.cache/huggingface/hub

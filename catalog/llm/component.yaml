@@ -1,0 +1,75 @@
+name: llm
+title: LLM (llama.cpp o vllm)
+description: Modelo de lenguaje con API compatible con OpenAI (POST /v1/chat/completions) y token Bearer. Un usuario,
+  llama.cpp (CPU o GPU, modelos GGUF); varios usuarios, vllm (solo GPU, atiende más peticiones a la vez).
+depends_on: []
+ports:
+  port: 8000
+params:
+  model: {default: "", description: "Modelo (teselia models llm); por defecto, según el motor y el dispositivo"}
+  context: {default: 8192, description: Contexto máximo por petición (tokens)}
+  slots: {default: 2, description: Peticiones atendidas a la vez (cada una con su contexto)}
+secrets: [api_key]
+outputs:
+  LLM_URL: "http://{host}:{port}/v1"
+  LLM_API_KEY: "{api_key}"
+  LLM_MODEL: "{model}"
+
+# Motor según el uso. Memoria de los modelos (GB, aprox.): pesos y trabajo; kv_gb_per_1k = caché del contexto por
+# cada 1000 tokens, que se multiplica por context y slots
+variant:
+  param: users
+  default: single
+  description: "single = un usuario (llama.cpp, recomendado) · multi = varios usuarios (vllm, solo GPU)"
+  options:
+    single:
+      title: Un usuario (llama.cpp)
+      device:
+        default: auto
+        images:
+          cpu: ghcr.io/ggml-org/llama.cpp:server-b13642
+          # Según el CUDA máximo del driver (nvidia-smi): la primera que cumpla
+          gpu:
+            - {min_cuda: "13.0", image: "ghcr.io/ggml-org/llama.cpp:server-cuda13-b13642"}
+            - {min_cuda: "12.8", image: "ghcr.io/ggml-org/llama.cpp:server-cuda-b13642"}
+            # La última con CUDA 12.4 (driver 550)
+            - {min_cuda: "12.4", image: "ghcr.io/ggml-org/llama.cpp:server-cuda-b8580"}
+      params:
+        model: {cpu: "unsloth/Qwen3-1.7B-GGUF:Q4_K_M", gpu: "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"}
+        slots: 2
+      models:
+        "unsloth/gemma-3-1b-it-GGUF:Q4_K_M": {description: "Gemma 3 1B: muy liviano",
+          cpu: {ram_gb: 1.3, kv_gb_per_1k: 0.03}, gpu: {vram_gb: 1.6, ram_gb: 0.5, kv_gb_per_1k: 0.03}}
+        "unsloth/Qwen3-1.7B-GGUF:Q4_K_M": {description: "Qwen3 1.7B: liviano, razona antes de responder",
+          cpu: {ram_gb: 1.6, kv_gb_per_1k: 0.11}, gpu: {vram_gb: 1.9, ram_gb: 0.5, kv_gb_per_1k: 0.11}}
+        "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M": {description: "Qwen3 4B Instruct: equilibrado",
+          cpu: {ram_gb: 3.0, kv_gb_per_1k: 0.15}, gpu: {vram_gb: 3.3, ram_gb: 0.5, kv_gb_per_1k: 0.15}}
+        "unsloth/Qwen3-8B-GGUF:Q4_K_M": {description: "Qwen3 8B: más capaz, razona antes de responder",
+          cpu: {ram_gb: 5.5, kv_gb_per_1k: 0.15}, gpu: {vram_gb: 5.8, ram_gb: 0.5, kv_gb_per_1k: 0.15}}
+        "unsloth/gemma-3-12b-it-GGUF:Q4_K_M": {description: "Gemma 3 12B: el más capaz de la lista",
+          cpu: {ram_gb: 7.8, kv_gb_per_1k: 0.39}, gpu: {vram_gb: 8.1, ram_gb: 0.5, kv_gb_per_1k: 0.39}}
+        "unsloth/Qwen3-14B-GGUF:Q4_K_M": {description: "Qwen3 14B: muy capaz, razona antes de responder",
+          cpu: {ram_gb: 9.5, kv_gb_per_1k: 0.16}, gpu: {vram_gb: 9.8, ram_gb: 0.5, kv_gb_per_1k: 0.16}}
+    multi:
+      title: Varios usuarios (vllm)
+      # Sin GPU (o con un driver anterior a CUDA 12.4): un usuario con llama.cpp
+      fallback: single
+      device:
+        images:
+          gpu:
+            - {min_cuda: "12.9", image: "vllm/vllm-openai:v0.19.1"}
+            - {min_cuda: "12.8", image: "vllm/vllm-openai:v0.11.0"}
+            # La última con CUDA 12.4 (driver 550)
+            - {min_cuda: "12.4", image: "vllm/vllm-openai:v0.8.5.post1"}
+      params:
+        model: {gpu: Qwen/Qwen3-4B-Instruct-2507}
+        slots: 6
+      models:
+        Qwen/Qwen3-1.7B: {description: "Qwen3 1.7B (bf16): liviano, razona antes de responder",
+          gpu: {vram_gb: 4.9, ram_gb: 3, kv_gb_per_1k: 0.11}}
+        Qwen/Qwen3-4B-Instruct-2507: {description: "Qwen3 4B Instruct (bf16): equilibrado",
+          gpu: {vram_gb: 9.5, ram_gb: 3, kv_gb_per_1k: 0.15}}
+        Qwen/Qwen3-8B-AWQ: {description: "Qwen3 8B (AWQ 4 bits): más capaz, razona antes de responder",
+          gpu: {vram_gb: 7.4, ram_gb: 3, kv_gb_per_1k: 0.15}}
+        Qwen/Qwen3-14B-AWQ: {description: "Qwen3 14B (AWQ 4 bits): muy capaz, razona antes de responder",
+          gpu: {vram_gb: 11.4, ram_gb: 3, kv_gb_per_1k: 0.16}}

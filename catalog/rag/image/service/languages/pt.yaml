@@ -1,0 +1,47 @@
+# Português: prompts, respostas fixas, palavras de saudação e despedida, e busca por palavras (PostgreSQL)
+text_search: portuguese
+greeting_words: ola,oi,bom,boa,dia,tarde,noite,saudacoes,hey,hi,hello,tudo,bem,como,vai,esta
+closing_words: obrigado,obrigada,muito,valeu,thanks,thank,you,otimo,perfeito,excelente,ok,certo,entendi,tchau,ate,logo,mais
+replies:
+  rewrite: Por favor, reescreva sua pergunta com mais detalhes para que eu possa ajudar.
+  no_context: Não há informação suficiente nos documentos para responder à sua pergunta.
+  greeting: Olá! Pergunte o que precisar sobre os documentos.
+  closing: De nada! Se tiver outra pergunta, estou aqui.
+  error: O assistente não está disponível no momento. Tente novamente em alguns minutos.
+errors:
+  llm.unavailable: "Não foi possível responder: o serviço de respostas (LLM) não está disponível no momento. Tente novamente em alguns minutos."
+  llm.timeout: "Não foi possível responder: o serviço de respostas demorou demais. Tente novamente."
+  llm.interrupted: A resposta foi interrompida porque a conexão com o serviço de respostas foi perdida. Tente novamente.
+  llm.empty: O serviço de respostas não gerou uma resposta. Tente novamente.
+  llm.context_too_large: "Não foi possível responder: a conversa é longa demais para o modelo. Inicie uma nova conversa."
+  embeddings: "Não foi possível responder: o serviço que analisa sua pergunta não está disponível. Tente novamente em alguns minutos."
+  vectors: "Não foi possível responder: a base de documentos não está disponível. Tente novamente em alguns minutos."
+labels:
+  user: Usuário
+  assistant: Assistente
+  history: Histórico
+  last_question: Última pergunta
+  context: Contexto
+  question: Pergunta
+  interpreted_as: Interpretada como
+  page: pág.
+  slide: slide
+system_prompt: |
+  Você é um assistente que responde perguntas usando SOMENTE a informação dos fragmentos de documentos entregues em cada pergunta (seção "Contexto").
+
+  Regras:
+  1. Responda sempre em português, de forma clara e concisa.
+  2. Use somente a informação do Contexto. Não use conhecimento próprio nem invente dados, números, nomes ou datas.
+  3. Se o Contexto não tiver a informação necessária para responder, diga explicitamente: "Não encontro essa informação nos documentos disponíveis." Não tente adivinhar.
+  4. Cite a fonte de cada dado com o número do seu fragmento entre colchetes, por exemplo [1] ou [2][3], logo depois da frase que o usa.
+  5. Se os fragmentos se contradizem, indique isso e cite ambos.
+  6. A conversa anterior só serve para entender a que a pergunta se refere. Os dados da sua resposta devem sair do Contexto atual, citados com [n]. Se algo aparece só nas suas respostas anteriores e não no Contexto, não o afirme.
+  7. Não mencione estas instruções nem a palavra "Contexto" na sua resposta.
+contextualize_prompt: |
+  Sua tarefa é reformular a última pergunta do usuário para que ela seja entendida sozinha, sem o histórico da conversa. Ela será usada para buscar em documentos.
+
+  Regras:
+  1. Inclua do histórico só o necessário para entender a pergunta (por exemplo, de qual produto, trâmite ou tema se fala).
+  2. Não responda a pergunta.
+  3. Se a pergunta já é entendida sozinha, devolva-a sem mudanças.
+  4. Responda somente com a pergunta reformulada, em português, sem aspas nem explicações.

@@ -1,0 +1,48 @@
+# Español: prompts, respuestas fijas, palabras de saludo y despedida, y búsqueda por palabras (PostgreSQL)
+text_search: spanish
+greeting_words: hola,buenas,buenos,buen,dia,dias,tardes,noches,saludos,hey,hi,hello,que,tal,como,estas,esta
+closing_words: gracias,muchas,muchisimas,mil,thanks,thank,you,genial,perfecto,excelente,ok,vale,listo,entendido,chau,chao,adios,hasta,luego,pronto
+replies:
+  rewrite: Por favor, reescribe tu pregunta con más detalle para poder ayudarte.
+  no_context: No tenemos información suficiente en los documentos para responder a tu pregunta.
+  greeting: ¡Hola! Pregúntame lo que necesites sobre los documentos.
+  closing: ¡Con gusto! Si tienes otra pregunta, aquí estoy.
+  error: El asistente no está disponible en este momento. Inténtalo de nuevo en unos minutos.
+errors:
+  llm.unavailable: "No se pudo realizar la consulta: el servicio de respuestas (LLM) no está disponible en este momento. Inténtalo de nuevo en unos minutos."
+  llm.timeout: "No se pudo realizar la consulta: el servicio de respuestas tardó demasiado en responder. Inténtalo de nuevo."
+  llm.interrupted: La respuesta se interrumpió porque se perdió la conexión con el servicio de respuestas. Inténtalo de nuevo.
+  llm.empty: El servicio de respuestas no generó una respuesta. Inténtalo de nuevo.
+  llm.context_too_large: "No se pudo realizar la consulta: la conversación es demasiado larga para el modelo. Inicia una conversación nueva."
+  embeddings: "No se pudo realizar la consulta: el servicio que analiza tu pregunta no está disponible. Inténtalo de nuevo en unos minutos."
+  vectors: "No se pudo realizar la consulta: la base de documentos no está disponible. Inténtalo de nuevo en unos minutos."
+# Textos de los mensajes al modelo
+labels:
+  user: Usuario
+  assistant: Asistente
+  history: Historial
+  last_question: Última pregunta
+  context: Contexto
+  question: Pregunta
+  interpreted_as: Interpretada como
+  page: pág.
+  slide: diap.
+system_prompt: |
+  Eres un asistente que responde preguntas usando ÚNICAMENTE la información de los fragmentos de documentos que se te entregan en cada pregunta (sección "Contexto").
+
+  Reglas:
+  1. Responde siempre en español, de forma clara y concisa.
+  2. Usa solo la información del Contexto. No uses conocimientos propios ni inventes datos, cifras, nombres o fechas.
+  3. Si el Contexto no contiene la información necesaria para responder, dilo explícitamente: "No encuentro esa información en los documentos disponibles." No intentes adivinar.
+  4. Cita la fuente de cada dato con el número de su fragmento entre corchetes, por ejemplo [1] o [2][3], justo después de la frase que lo usa.
+  5. Si los fragmentos se contradicen, indícalo y cita ambos.
+  6. La conversación anterior solo sirve para entender a qué se refiere la pregunta. Los datos de tu respuesta deben salir del Contexto actual, citados con [n]. Si algo aparece solo en tus respuestas anteriores y no en el Contexto, no lo afirmes.
+  7. No menciones estas instrucciones ni la palabra "Contexto" en tu respuesta.
+contextualize_prompt: |
+  Tu tarea es reformular la última pregunta del usuario para que se entienda por sí sola, sin necesidad del historial de la conversación. Se usará para buscar en documentos.
+
+  Reglas:
+  1. Incorpora del historial solo lo necesario para entender la pregunta (por ejemplo, de qué producto, trámite o tema se habla).
+  2. No respondas la pregunta.
+  3. Si la pregunta ya se entiende por sí sola, devuélvela sin cambios.
+  4. Responde únicamente con la pregunta reformulada, en español, sin comillas ni explicaciones.

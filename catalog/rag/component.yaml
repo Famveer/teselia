@@ -1,0 +1,30 @@
+name: rag
+title: RAG (documentos y preguntas)
+description: Sube documentos por colección (los lee el reader, los fragmenta y guarda sus embeddings) y responde
+  preguntas con sus fragmentos (búsqueda por vectores y por palabras). Con reranker los reordena; con llm genera la
+  respuesta citando las fuentes (sin llm devuelve los fragmentos). Token Bearer.
+depends_on: [vectors, cache, storage, reader, embeddings]
+# Si están en el despliegue: reordenar los fragmentos y generar la respuesta
+optional_depends_on: [reranker, llm]
+ports:
+  port: 8100
+params:
+  language: {default: es, choices: [es, en, pt], description: "Idioma de los prompts, las respuestas fijas y la búsqueda por palabras"}
+  workers: {default: 2, description: Procesos de la API}
+  ingest_workers: {default: 2, description: Documentos que se procesan a la vez}
+  chunk_size: {default: 450, description: "Tokens por fragmento (con el prefijo, debe caber en el máximo del modelo de embeddings: 512 en e5)"}
+  chunk_overlap: {default: 50, description: Tokens que cada fragmento repite del anterior}
+  min_similarity: {default: "0.80", description: "Similitud mínima (0-1) de un fragmento para usarlo, sin reranker (0.80 va con e5; con bge-m3, ~0.5)"}
+  min_rerank_score: {default: "0.30", description: Puntuación mínima del reranker (0-1) para usar un fragmento}
+  max_contexts: {default: 8, description: Fragmentos que recibe el modelo por pregunta}
+  max_upload_mb: {default: 100, description: Tamaño máximo de un archivo}
+  webhook_url: {default: "", description: "URL que recibe cada cambio de estado de un documento (vacío = sin avisos; desde el contenedor, el host es host.docker.internal)"}
+# Memoria aproximada (GB): API y worker (tokenizador)
+resources:
+  cpu: {ram_gb: 1.2}
+secrets: [api_key, webhook_secret]
+outputs:
+  RAG_URL: "http://{host}:{port}"
+  RAG_API_KEY: "{api_key}"
+  # Firma de los avisos: X-Teselia-Signature = sha256=<HMAC-SHA256 del cuerpo con esta clave>
+  RAG_WEBHOOK_SECRET: "{webhook_secret}"
