@@ -8,6 +8,8 @@ name = "teselia"
 version = "0.1.0"
 description = "Infraestructura de IA a demanda"
 readme = "Readme.md"
+license = {text = "Apache-2.0"}
+classifiers = ["License :: OSI Approved :: Apache Software License"]
 requires-python = ">=3.9"
 dependencies = [
     "pyyaml>=6.0",
