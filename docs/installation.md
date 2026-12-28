@@ -87,6 +87,9 @@ make clean                    # deletes all of Teselia and starts from scratch (
 
 Without `make install`, the same with `python3 -m teselia ...`.
 
+Language of the CLI: English, Spanish or Portuguese, from the system (`LANG`) or `TESELIA_LANG=en|es|pt` (in `.env`).
+The UI has its own language selector.
+
 Options: `--set component.option=value` (e.g. `--set llm.users=multi`).
 
 ## Where things are

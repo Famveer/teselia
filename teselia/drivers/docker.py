@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional
 
 from teselia.config import Settings
 from teselia.deployment import Deployment
+from teselia.i18n import _
 
 GATEWAY_DIR = Path(__file__).resolve().parent.parent / "gateway"
 GATEWAY = "teselia-gateway"      # proyecto y contenedor
@@ -59,9 +60,9 @@ class DockerDriver:
         for image in sorted({s["image"] for s in config["services"].values() if s.get("build") and s.get("image")}):
             if subprocess.run(self.docker + ["image", "inspect", image], capture_output=True).returncode == 0:
                 continue
-            say(f"Descargando {image}")
+            say(_("Descargando {image}", image=image))
             if subprocess.run(self.docker + ["pull", "-q", image], capture_output=True).returncode != 0:
-                say(f"{image} no está publicada: se construye en local (unos minutos la primera vez)")
+                say(_("{image} no está publicada: se construye en local (unos minutos la primera vez)", image=image))
 
     def containers(self, deployment: Deployment) -> List[dict]:
         """Contenedores del despliegue: servicio, estado (running, exited...) y salud (healthy, starting...)."""
@@ -92,7 +93,7 @@ class DockerDriver:
                                        (["network", "ls"], ".ID", ["network", "rm"])):
             out = self._docker(*listing, "--filter", "label=com.docker.compose.project", "--format",
                                '{{' + field + '}} {{.Label "com.docker.compose.project"}}')
-            ids = [i for i, _, project in (line.partition(" ") for line in out.splitlines())
+            ids = [i for i, _sep, project in (line.partition(" ") for line in out.splitlines())
                    if project.startswith("teselia-")]
             if ids:
                 self._docker(*remove, *ids)

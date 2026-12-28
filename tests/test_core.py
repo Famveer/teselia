@@ -1,4 +1,6 @@
 """Núcleo sin Docker: catálogo, dependencias, opciones, claves, puertos y ficha de conexión."""
+import dataclasses
+import json
 import os
 import shutil
 import tempfile
@@ -13,6 +15,7 @@ from teselia.catalog import Catalog
 from teselia.config import PACKAGE, Settings
 from teselia.deployment import Deployment
 from teselia.hardware import GPU, Hardware, Host
+from teselia.i18n import _, localize, use
 from teselia.monitor import Monitor
 
 
@@ -34,6 +37,7 @@ def fake_component(folder: Path, name: str, depends_on=(), optional=()) -> None:
 class CoreTest(unittest.TestCase):
 
     def setUp(self):
+        use("es")  # los mensajes esperados están en español
         self.tmp = Path(tempfile.mkdtemp())
         self.settings = Settings()
         self.settings.deployments_dir = self.tmp / "deployments"
@@ -310,6 +314,55 @@ class CoreTest(unittest.TestCase):
                          (self.tmp / "otro", self.tmp / "deployments", Path("/modelos")))
         self.assertEqual(settings.catalog_dir, PACKAGE / "components")
         self.assertTrue((settings.catalog_dir / "rag" / "image" / "Dockerfile").is_file())
+
+    def test_15_languages(self):
+        """Mensajes en el idioma pedido (inglés si no es uno de los tres); todos los textos del código traducidos."""
+        for lang, text in (("en", "Unknown component: x"), ("pt", "Componente desconhecido: x"),
+                           ("es", "Componente desconocido: x"), ("fr-FR", "Unknown component: x")):
+            use(lang)
+            with self.assertRaises(ValueError) as error:
+                self.catalog.get("x")
+            self.assertTrue(str(error.exception).startswith(text), (lang, str(error.exception)))
+        use("pt-BR,pt;q=0.9")
+        self.assertEqual(_("Listo"), "Pronto")
+        missing = {lang: sorted(set(TEXTS) - set(json.loads((PACKAGE / "locales" / f"{lang}.json").read_text())))
+                   for lang in ("en", "pt")}
+        self.assertEqual(missing, {"en": [], "pt": []})
+        # Catálogo: title y description de cada componente, opción, variante y modelo, traducidos al mostrarlos
+        catalog = Catalog(PACKAGE / "components")
+        found = set(catalog_texts([dataclasses.asdict(c) for c in catalog.components.values()]))
+        missing = {lang: sorted(found - set(json.loads((PACKAGE / "locales" / f"catalog.{lang}.json").read_text())))
+                   for lang in ("en", "pt")}
+        self.assertEqual(missing, {"en": [], "pt": []})
+        use("en")
+        self.assertEqual(localize({"title": "Base de vectores (PostgreSQL + pgvector)", "models": {"m": {
+            "description": "Gemma 3 1B: muy liviano"}}}), {"title": "Vector database (PostgreSQL + pgvector)",
+                                                             "models": {"m": {"description": "Gemma 3 1B: very light"}}})
+
+
+def catalog_texts(value) -> list:
+    """Los title y description (no vacíos) de un valor del catálogo, a cualquier profundidad."""
+    if isinstance(value, dict):
+        return [t for k, v in value.items() for t in
+                ([v] if k in ("title", "description") and isinstance(v, str) and v else catalog_texts(v))]
+    return [t for v in value for t in catalog_texts(v)] if isinstance(value, list) else []
+
+
+def texts() -> list:
+    """Los textos de _("...") en el código de Teselia (y de tests/runner.py)."""
+    import ast
+    found = []
+    for path in [*(PACKAGE).rglob("*.py"), PACKAGE.parent / "tests" / "runner.py"]:
+        if "components" in path.parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "_" and node.args
+                    and isinstance(node.args[0], ast.Constant)):
+                found.append(node.args[0].value)
+    return found
+
+
+TEXTS = texts()
 
 
 if __name__ == "__main__":

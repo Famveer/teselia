@@ -10,9 +10,11 @@ import time
 import traceback
 import unittest
 
+from teselia.i18n import _, lang, use
 from teselia.table import BOLD, DIM, FAIL, ICON_COLOR, OK, RED, RESET, SKIP, cut, print_table
 
 LABELS = {"ok": (OK, "correcto"), "skip": (SKIP, "omitido"), "fail": (FAIL, "error"), "error": (FAIL, "error")}
+# Las pruebas fijan su idioma (español, el de sus textos esperados); la tabla sale en el del sistema
 MESSAGE_LINES = 12   # últimas líneas del traceback (la causa suele estar al final)
 
 
@@ -29,7 +31,7 @@ class TableResult(unittest.TestResult):
     def _add(self, test, status, message=""):
         test_id = test.id()
         if test_id.startswith(("setUpClass", "setUpModule", "tearDownClass", "tearDownModule")):
-            hook, _, where = test_id.partition(" ")   # "setUpClass (tests.test_e2e_rag.RagTest)"
+            hook, _sep, where = test_id.partition(" ")   # "setUpClass (tests.test_e2e_rag.RagTest)"
             module, name = where.strip("()").split(".")[1], hook
         else:
             module, name = test_id.split(".")[1], test_id.split(".")[-1]
@@ -71,6 +73,7 @@ def duration(seconds: float) -> str:
 
 
 def main(argv) -> int:
+    code = lang()
     quiet = "--quiet" in argv
     modules = [a for a in argv if a != "--quiet"]
     result = TableResult()
@@ -78,6 +81,7 @@ def main(argv) -> int:
     with (contextlib.redirect_stdout(output) if quiet else contextlib.nullcontext()), \
             (contextlib.redirect_stderr(output) if quiet else contextlib.nullcontext()):
         unittest.defaultTestLoader.loadTestsFromNames(modules).run(result)
+    use(code)
 
     rows, colors, previous = [], [], None
     for i, r in enumerate(result.rows, 1):
@@ -85,15 +89,15 @@ def main(argv) -> int:
             rows.append(None)
         previous = r["module"]
         icon, label = LABELS[r["status"]]
-        rows.append([str(i), r["module"], r["test"], cut(r["description"], 60), f"{icon} {label}",
+        rows.append([str(i), r["module"], r["test"], cut(r["description"], 60), f"{icon} {_(label)}",
                      duration(r["seconds"])])
         colors.append({4: ICON_COLOR[icon], **({2: RED} if icon == FAIL else {})})
     print()
-    print_table(["#", "MÓDULO", "TEST", "DESCRIPCIÓN", "RESULTADO", "TIEMPO"], rows, colors)
+    print_table(["#", _("MÓDULO"), "TEST", _("DESCRIPCIÓN"), _("RESULTADO"), _("TIEMPO")], rows, colors)
 
     bad = [r for r in result.rows if r["status"] in ("fail", "error")]
     if bad:
-        print(f"\n{BOLD}{RED}Fallos{RESET}")
+        print("\n" + BOLD + RED + _("Fallos") + RESET)
     for r in bad:
         print(f"\n{RED}{FAIL} {r['module']} · {r['test']}{RESET}")
         for text in r["message"].splitlines():
@@ -101,9 +105,9 @@ def main(argv) -> int:
     ok = sum(r["status"] == "ok" for r in result.rows)
     skip = sum(r["status"] == "skip" for r in result.rows)
     total = sum(r["seconds"] for r in result.rows)
-    print(f"\n{ICON_COLOR[OK]}{OK} {ok} correctos{RESET}   " + (f"{RED}{FAIL} {len(bad)} con error{RESET}" if bad else
-                                                             f"{FAIL} 0 con error")
-          + (f"   {ICON_COLOR[SKIP]}{SKIP} {skip} omitidos{RESET}" if skip else "")
+    passed, failed, skipped = _("{n} correctos", n=ok), _("{n} con error", n=len(bad)), _("{n} omitidos", n=skip)
+    print(f"\n{ICON_COLOR[OK]}{OK} {passed}{RESET}   " + (f"{RED}{FAIL} {failed}{RESET}" if bad else f"{FAIL} {failed}")
+          + (f"   {ICON_COLOR[SKIP]}{SKIP} {skipped}{RESET}" if skip else "")
           + f"   ({len(result.rows)} tests · {duration(total)})")
     return 1 if bad else 0
 

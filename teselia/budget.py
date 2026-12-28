@@ -3,6 +3,7 @@ from typing import Dict, List, Optional, Tuple
 
 from teselia.catalog import Catalog, Component
 from teselia.hardware import Host
+from teselia.i18n import _
 
 
 class Budget:
@@ -37,18 +38,18 @@ class Budget:
             est = self.estimate(self.catalog.get(name), state)
             rows.append((name, where, est))
             if est is None:
-                warnings.append(f"{name}: memoria desconocida (modelo {state['params'].get('model')!r} fuera de la "
-                                f"lista)")
+                warnings.append(_("{name}: memoria desconocida (modelo {model!r} fuera de la lista)", name=name,
+                                  model=state["params"].get("model")))
                 continue
             ram += est["ram_gb"]
             if device == "gpu":
                 vram[state["params"]["gpu_id"]] = vram.get(state["params"]["gpu_id"], 0) + est["vram_gb"]
         for gpu in self.host.gpus:
             if vram.get(gpu.index, 0) > gpu.vram_free_gb:
-                warnings.append(f"GPU {gpu.index}: se necesitan ~{vram[gpu.index]:.1f} GB de VRAM y hay "
-                                f"{gpu.vram_free_gb:.1f} GB libres")
+                warnings.append(_("GPU {index}: se necesitan ~{need:.1f} GB de VRAM y hay {free:.1f} GB libres",
+                                  index=gpu.index, need=vram[gpu.index], free=gpu.vram_free_gb))
         if ram > self.host.ram_free_gb:
-            warnings.append(f"RAM: se necesitan ~{ram:.1f} GB y hay {self.host.ram_free_gb:.1f} GB libres")
+            warnings.append(_("RAM: se necesitan ~{need:.1f} GB y hay {free:.1f} GB libres", need=ram, free=self.host.ram_free_gb))
         rows.append(("total", "", {"vram_gb": round(sum(vram.values()), 1), "ram_gb": round(ram, 1)}))
         return rows, warnings
 
@@ -63,7 +64,7 @@ class Budget:
             variant = runtime.get("variant")
             described.append({
                 "name": name, "where": where, "memory": est, "image": runtime.get("image"),
-                "variant": variant and self.catalog.get(name).variant["options"][variant].get("title", variant),
+                "variant": variant and _(self.catalog.get(name).variant["options"][variant].get("title", variant)),
                 "model": params.get("model"), "mem_limit_gb": runtime.get("mem_limit_gb"),
                 "cpus": runtime.get("cpus")})
         return described, warnings

@@ -2,15 +2,17 @@
 # (LLM_VRAM_FRACTION: modelo + caché de context × slots), así deja lugar a embeddings y reranker
 services:
   llm:
+    # Si el modelo ya está completo en la caché, sin consultar Hugging Face (HF_HUB_OFFLINE)
+    entrypoint: ["sh", "-c"]
     command:
-      - --model=${LLM_MODEL}
-      - --served-model-name=${LLM_MODEL}
-      - --host=0.0.0.0
-      - --port=8000
-      - --max-model-len=${LLM_CONTEXT}
-      - --max-num-seqs=${LLM_SLOTS}
-      - --gpu-memory-utilization=${LLM_VRAM_FRACTION}
-      - --api-key=${LLM_API_KEY}
+      - >-
+        hub=/root/.cache/huggingface/hub/models--$$(echo "${LLM_MODEL}" | sed 's#/#--#g');
+        if [ -d "$$hub/snapshots" ] && ! find "$$hub/blobs" -name '*.incomplete' | grep -q .; then export HF_HUB_OFFLINE=1; fi;
+        exec python3 -m vllm.entrypoints.openai.api_server --model="${LLM_MODEL}" --served-model-name="${LLM_MODEL}"
+        --host=0.0.0.0 --port=8000 --max-model-len=${LLM_CONTEXT} --max-num-seqs=${LLM_SLOTS}
+        --gpu-memory-utilization=${LLM_VRAM_FRACTION} --api-key="$$LLM_API_KEY"
+    environment:
+      LLM_API_KEY: "${LLM_API_KEY}"
     # Memoria compartida entre los procesos de vllm
     shm_size: 2g
     volumes:

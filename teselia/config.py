@@ -71,5 +71,7 @@ class Settings:
         self.hf_cache = self.home / get("TESELIA_HF_CACHE", "cache/huggingface")
         # Registro de las imágenes propias (rag, reader): <registro>/teselia-<componente>:<versión de Teselia>
         self.registry = get("TESELIA_REGISTRY", "ghcr.io/famveer").rstrip("/")
+        # Idioma de la CLI (en, es, pt; vacío = el del sistema). La API usa el de cada petición (Accept-Language)
+        self.lang = get("TESELIA_LANG", "")
         # Token de Hugging Face: solo para modelos privados o con acceso restringido
         self.hf_token = get("TESELIA_HF_TOKEN", "")

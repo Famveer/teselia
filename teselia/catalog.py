@@ -17,6 +17,8 @@ from typing import Dict, List, Optional
 
 import yaml
 
+from teselia.i18n import _
+
 
 @dataclass
 class Component:
@@ -49,23 +51,24 @@ class Component:
     def load(cls, folder: Path) -> "Component":
         data = yaml.safe_load((folder / "component.yaml").read_text())
         if data.get("name") != folder.name:
-            raise ValueError(f"{folder}/component.yaml: name debe ser {folder.name!r}")
+            raise ValueError(_("{file}: name debe ser {name!r}", file=f"{folder}/component.yaml", name=folder.name))
         if not (folder / "compose.yaml").is_file():
-            raise ValueError(f"{folder}: falta compose.yaml")
+            raise ValueError(_("{folder}: falta compose.yaml", folder=folder))
         c = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
         if c.gateway and c.gateway not in c.ports:
-            raise ValueError(f"{folder}/component.yaml: gateway {c.gateway!r} no está en ports")
+            raise ValueError(_("{file}: gateway {port!r} no está en ports", file=f"{folder}/component.yaml", port=c.gateway))
         options = list(c.variant.get("options", {}))
         profiles = [c.profile(o) for o in options] or [c.profile()]
         devices = set().union(*(p["device"].get("images", {}) for p in profiles))
         if any(p["device"] for p in profiles) and not devices & {"cpu", "gpu"}:
-            raise ValueError(f"{folder}/component.yaml: device.images necesita cpu, gpu o ambos")
+            raise ValueError(_("{file}: device.images necesita cpu, gpu o ambos", file=f"{folder}/component.yaml"))
         for where, defaults in [("params", {k: s["default"] for k, s in c.params.items()}),
                                 *((f"variant.options.{o}.params", c.profile(o)["params"]) for o in options)]:
             for param, default in defaults.items():
                 if isinstance(default, dict) and not set(default) <= devices:
-                    raise ValueError(f"{folder}/component.yaml: {where}.{param} por dispositivo: "
-                                     f"{', '.join(default)} (hay: {', '.join(sorted(devices)) or 'ninguno'})")
+                    raise ValueError(_("{file}: {param} por dispositivo: {devices} (hay: {available})",
+                                       file=f"{folder}/component.yaml", param=f"{where}.{param}",
+                                       devices=", ".join(default), available=", ".join(sorted(devices)) or "-"))
         # Opciones agregadas por Teselia (van primero en el catálogo)
         added = {}
         if devices:
@@ -93,7 +96,7 @@ class Catalog:
 
     def get(self, name: str) -> Component:
         if name not in self.components:
-            raise ValueError(f"Componente desconocido: {name} (hay: {', '.join(self.components)})")
+            raise ValueError(_("Componente desconocido: {name} (hay: {list})", name=name, list=", ".join(self.components)))
         return self.components[name]
 
     def resolve(self, names: List[str]) -> List[Component]:
@@ -106,7 +109,7 @@ class Catalog:
             if name in done:
                 return
             if name in visiting:
-                raise ValueError(f"Dependencia circular: {' → '.join(visiting + [name])}")
+                raise ValueError(_("Dependencia circular: {cycle}", cycle=" → ".join(visiting + [name])))
             visiting.append(name)
             component = self.get(name)
             for dependency in component.depends_on + [o for o in component.optional_depends_on if o in names]:

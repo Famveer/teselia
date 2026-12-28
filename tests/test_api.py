@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from teselia.api import ControlPlane
 from teselia.config import Settings
 from teselia.hardware import Hardware
+from teselia.i18n import use
 from tests.test_core import host
 
 
@@ -50,6 +51,8 @@ class APITest(unittest.TestCase):
         settings.deployments_dir, settings.state_dir = self.tmp / "deployments", self.tmp / "state"
         settings.gateway_dir = self.tmp / "gateway"
         settings.api_key = "t" * 32
+        settings.lang = "es"  # los mensajes esperados están en español
+        use("es")
         self.driver = FakeDriver()
         self.plane = ControlPlane(settings, self.driver)
         self.client = TestClient(self.plane.create(), headers={"Authorization": f"Bearer {'t' * 32}"})
@@ -88,6 +91,11 @@ class APITest(unittest.TestCase):
         # Planear no guarda nada
         self.assertEqual(self.client.get("/api/deployments").json(), [])
         self.assertEqual(self.client.post("/api/plan", json={"name": "Mal", "components": ["cache"]}).status_code, 400)
+        # Los errores, en el idioma de la petición (Accept-Language; la UI manda el elegido)
+        for lang, text in (("en", "Unknown component"), ("pt-BR", "Componente desconhecido"), (None, "Componente desconocido")):
+            response = self.client.post("/api/plan", json={"name": "demo", "components": ["x"]},
+                                        headers={"Accept-Language": lang} if lang else {})
+            self.assertTrue(response.json()["detail"].startswith(text), response.json())
 
     def test_03_deploy(self):
         response = self.client.post("/api/deployments", json={"name": "demo", "components": ["cache"]})

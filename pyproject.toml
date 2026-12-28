@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "teselia"
 # La versión publicada: el tag vX.Y.Z de git debe coincidir (lo revisa .github/workflows/publish.yml)
-version = "0.1.1"
+version = "0.1.2"
 description = "Infraestructura de IA a demanda"
 readme = "Readme.md"
 license = {text = "Apache-2.0"}
@@ -33,7 +33,7 @@ include = ["teselia", "teselia.drivers"]
 
 # El catálogo (fichas, compose y el código de las imágenes propias), la UI y el gateway van dentro del paquete
 [tool.setuptools.package-data]
-teselia = ["components/**/*", "ui/**/*", "gateway/*"]
+teselia = ["components/**/*", "ui/**/*", "gateway/*", "locales/*"]
 
 [tool.setuptools.exclude-package-data]
 teselia = ["**/__pycache__/*", "**/*.pyc"]

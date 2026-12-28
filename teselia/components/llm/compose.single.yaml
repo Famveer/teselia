@@ -1,12 +1,16 @@
 # llama.cpp (llama-server): descarga el GGUF (-hf repo:cuantización) a la caché compartida. -c es el contexto de todos
-# los slots juntos. En la imagen de CPU, -ngl se ignora
+# los slots juntos. En la imagen de CPU, -ngl se ignora. Si el GGUF ya está en la caché, arranca con --offline (sin
+# consultar Hugging Face: así no falla si este limita las peticiones)
 services:
   llm:
     entrypoint: ["sh", "-c"]
     command:
       - >-
+        repo="$${LLM_MODEL%%:*}"; quant="$${LLM_MODEL##*:}";
+        if find "$$LLAMA_CACHE" -path "*$$(echo "$$repo" | sed 's#/#*#')*" -name "*$$quant*.gguf" 2>/dev/null | grep -q .;
+        then set -- --offline; fi;
         exec /app/llama-server -hf "$$LLM_MODEL" --alias "$$LLM_MODEL" --host 0.0.0.0 --port 8000 --jinja
-        -ngl 999 -np "$$LLM_SLOTS" -c "$$((LLM_CONTEXT * LLM_SLOTS))" --api-key "$$LLM_API_KEY"
+        -ngl 999 -np "$$LLM_SLOTS" -c "$$((LLM_CONTEXT * LLM_SLOTS))" --api-key "$$LLM_API_KEY" "$$@"
     environment:
       LLM_MODEL: "${LLM_MODEL}"
       LLM_CONTEXT: "${LLM_CONTEXT}"

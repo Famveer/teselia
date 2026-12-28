@@ -29,6 +29,7 @@ from teselia.budget import Budget
 from teselia.catalog import Catalog, Component
 from teselia.config import Settings
 from teselia.hardware import Hardware
+from teselia.i18n import _
 from teselia.state import StateStore
 
 # Hasta 63: los de un usuario llevan su nombre delante (ana-demo)
@@ -50,8 +51,8 @@ class Deployment:
 
     def __init__(self, name: str, settings: Settings, store: Optional[StateStore] = None):
         if not NAME.match(name):
-            raise ValueError(f"Nombre de despliegue no válido: {name!r} (minúsculas, números y guiones; "
-                             f"empieza por letra; hasta 63)")
+            raise ValueError(_("Nombre de despliegue no válido: {name!r} (minúsculas, números y guiones; "
+                               "empieza por letra; hasta 63)", name=name))
         self.name, self.settings = name, settings
         self.dir = settings.deployments_dir / name
         self.store = store or StateStore(settings)
@@ -73,9 +74,9 @@ class Deployment:
         los de los nuevos y aplica las opciones de --set (componente.opción=valor)."""
         chosen = {c.name: c for c in components}
         for key in sets:
-            name, _, param = key.partition(".")
+            name, _sep, param = key.partition(".")
             if name not in chosen or param not in chosen[name].params:
-                raise ValueError(f"Opción desconocida: {key} (opciones: {self._known_params(components)})")
+                raise ValueError(_("Opción desconocida: {key} (opciones: {known})", key=key, known=self._known_params(components)))
         used = self.store.ports()
         planned = {}
         for c in components:
@@ -88,7 +89,8 @@ class Deployment:
             for key, value in params.items():
                 choices = c.params[key].get("choices")
                 if choices and value not in choices:
-                    raise ValueError(f"{c.name}.{key}={value} no válido ({' | '.join(choices)})")
+                    raise ValueError(_("{option}={value} no válido ({choices})", option=f"{c.name}.{key}", value=value,
+                                       choices=" | ".join(choices)))
             runtime = self._resolve(c, params)
             # Valores por defecto de la opción de la variante que corre: donde no hay valor propio, o todos si cambió
             # de opción (los de la anterior, p. ej. su modelo, no sirven en el otro motor)
@@ -123,12 +125,13 @@ class Deployment:
                     if float(value) < 0:
                         raise ValueError
                 except ValueError:
-                    raise ValueError(f"{c.name}.{key}={value} no válido (auto, 0 o un número)") from None
+                    raise ValueError(_("{option}={value} no válido (auto, 0 o un número)", option=f"{c.name}.{key}",
+                                       value=value)) from None
         device = runtime.get("device", "cpu")
         if params["mem_limit"] == "auto":
             est = Budget.estimate(c, state)
             if est is None:
-                self.notes.append(f"{c.name}: sin límite de RAM (memoria desconocida; --set {c.name}.mem_limit=GB)")
+                self.notes.append(_("{name}: sin límite de RAM (memoria desconocida; --set {name}.mem_limit=GB)", name=c.name))
                 runtime["mem_limit_gb"] = None
             else:
                 runtime["mem_limit_gb"] = round(max(MIN_MEM_GB[device], est["ram_gb"] * self.settings.mem_limit_factor),
@@ -269,9 +272,10 @@ class Deployment:
                 runtime = self._device(c.name, profile["device"], params)
             except Unavailable as e:
                 if not profile["fallback"] or profile["fallback"] in tried:
-                    raise Unavailable(f"{c.name}{f' ({option})' if option else ''} no puede correr aquí: {e}")
-                self.notes.append(f"{c.name}: {c.variant['param']}={option} no disponible ({e}), "
-                                  f"usa {profile['fallback']}")
+                    raise Unavailable(_("{name} no puede correr aquí: {reason}", reason=e,
+                                        name=f"{c.name} ({option})" if option else c.name))
+                self.notes.append(_("{name}: {param}={option} no disponible ({reason}), usa {fallback}", name=c.name,
+                                    param=c.variant["param"], option=option, reason=e, fallback=profile["fallback"]))
                 tried.append(option)
                 option = profile["fallback"]
                 continue
@@ -293,11 +297,11 @@ class Deployment:
                     return {"device": "gpu", "image": image}
                 reason = f"GPU {gpu_id}: {reason}"
             else:
-                reason = f"no se detecta la GPU {gpu_id} (nvidia-smi)"
+                reason = _("no se detecta la GPU {id} (nvidia-smi)", id=gpu_id)
         if "cpu" not in images:
-            raise Unavailable(reason or "necesita GPU")
+            raise Unavailable(reason or _("necesita GPU"))
         if reason and (wanted == "gpu" or cap):
-            self.notes.append(f"{name}: {reason}, corre en CPU")
+            self.notes.append(_("{name}: {reason}, corre en CPU", name=name, reason=reason))
         return {"device": "cpu", "image": images["cpu"]}
 
     @staticmethod
@@ -307,20 +311,21 @@ class Deployment:
         if isinstance(spec, str):
             return spec, ""
         if isinstance(spec, dict):
-            return spec.get(cap), f"sin imagen para compute capability {cap} (hay: {', '.join(spec)})"
+            return spec.get(cap), _("sin imagen para compute capability {cap} (hay: {list})", cap=cap,
+                                    list=", ".join(spec))
         cuda = Hardware.detect().cuda
         for rule in spec:
             if cuda and version(cuda) >= version(rule["min_cuda"]):
                 return rule["image"], ""
-        return None, (f"el driver soporta CUDA {cuda or '?'} y hace falta al menos "
-                      f"{min((str(r['min_cuda']) for r in spec), key=version)}")
+        return None, _("el driver soporta CUDA {cuda} y hace falta al menos {needed}", cuda=cuda or "?",
+                       needed=min((str(r["min_cuda"]) for r in spec), key=version))
 
     def _vram_fraction(self, c: Component, state: dict) -> str:
         """Parte de la VRAM total de su GPU que usaría (vllm la reserva por adelantado: --gpu-memory-utilization)."""
         gpu = next((g for g in Hardware.detect().gpus if g.index == state["params"]["gpu_id"]), None)
         est = Budget.estimate(c, state)
         if not (gpu and est and gpu.vram_total_gb):
-            self.notes.append(f"{c.name}: sin estimación de memoria, se reserva el 85% de la GPU")
+            self.notes.append(_("{name}: sin estimación de memoria, se reserva el 85% de la GPU", name=c.name))
             return "0.85"
         return f"{min(0.95, est['vram_gb'] / gpu.vram_total_gb + 0.03):.2f}"
 

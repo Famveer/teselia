@@ -26,6 +26,7 @@ tener su demo; los del token de administrador, sin prefijo.
 Un despliegue hace una operación a la vez (409 si ya está desplegando o bajando). Las operaciones corren en un hilo
 y guardan cada línea de compose como evento. Si la API se reinicia a mitad de una, el despliegue queda en error.
 """
+import contextvars
 import json
 import secrets
 import subprocess
@@ -47,7 +48,8 @@ from teselia.config import Settings
 from teselia.deployment import Deployment
 from teselia.hardware import Hardware
 from teselia.monitor import Monitor
-from teselia.state import StateStore
+from teselia.i18n import _, localize, use
+from teselia.state import Exists, StateStore
 
 BUSY = ("deploying", "destroying")
 # UI (React, código en ui/ del repositorio): construida en teselia/ui/ (make ui; el paquete de PyPI ya la trae). La
@@ -70,6 +72,19 @@ class DeployRequest(PlanRequest):
 class UserRequest(BaseModel):
     name: str
     admin: bool = False
+
+
+class Language:
+    """Idioma de cada petición (Accept-Language; sin ella, TESELIA_LANG o el del sistema): lo usan los mensajes y
+    errores de la API (teselia.i18n)."""
+
+    def __init__(self, app, default: str = ""):
+        self.app, self.default = app, default
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            use(dict(scope["headers"]).get(b"accept-language", b"").decode() or self.default)
+        await self.app(scope, receive, send)
 
 
 class ControlPlane:
@@ -98,6 +113,7 @@ class ControlPlane:
 
     def create(self) -> FastAPI:
         app = FastAPI(title="Teselia", redoc_url=None)
+        app.add_middleware(Language, default=self.settings.lang)
         auth = [Depends(self.require_token)]
         routes = [("/api/hardware", self.hardware, "GET", 200), ("/api/catalog", self.catalog_list, "GET", 200),
                   ("/api/plan", self.plan, "POST", 200), ("/api/deployments", self.deployments, "GET", 200),
@@ -128,7 +144,7 @@ class ControlPlane:
         else:
             user = self.store.user_by_token(token) if token else None
         if not user:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token no válido",
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_("Token no válido"),
                                 headers={"WWW-Authenticate": "Bearer"})
         request.state.user = user
 
@@ -144,17 +160,17 @@ class ControlPlane:
         current = self.store.status(name)
         if current is None:
             if not create:
-                raise HTTPException(status_code=404, detail=f"No existe el despliegue {name}")
+                raise HTTPException(status_code=404, detail=_("No existe el despliegue {name}", name=name))
             return
         if not user["admin"] and current["owner"] != user["name"]:
             if create:
-                raise HTTPException(status_code=409, detail=f"El nombre {name} ya está en uso: elige otro")
-            raise HTTPException(status_code=404, detail=f"No existe el despliegue {name}")
+                raise HTTPException(status_code=409, detail=_("El nombre {name} ya está en uso: elige otro", name=name))
+            raise HTTPException(status_code=404, detail=_("No existe el despliegue {name}", name=name))
 
     @staticmethod
     def _admin(request: Request) -> None:
         if not request.state.user["admin"]:
-            raise HTTPException(status_code=403, detail="Solo para administradores")
+            raise HTTPException(status_code=403, detail=_("Solo para administradores"))
 
     @staticmethod
     def invalid(_request: Request, error: ValueError):
@@ -173,14 +189,14 @@ class ControlPlane:
     @staticmethod
     def _component(c: Component) -> dict:
         options = c.variant.get("options", {})
-        return {"name": c.name, "title": c.title, "description": c.description, "depends_on": c.depends_on,
+        return localize({"name": c.name, "title": c.title, "description": c.description, "depends_on": c.depends_on,
                 "optional_depends_on": c.optional_depends_on, "params": c.params, "outputs": list(c.outputs),
                 "resources": c.resources, "models": c.models,
                 # null sin variante (un {} vacío cuenta como verdadero en JavaScript)
                 "variant": {"param": c.variant["param"], "options": {
                     o: {"title": spec.get("title", o), "models": spec.get("models", {}),
                         "devices": list(spec.get("device", {}).get("images", {}))} for o, spec in options.items()}}
-                if c.variant else None}
+                if c.variant else None})
 
     # ===================== Plan y despliegue =====================
     def _plan(self, body: PlanRequest, user: dict) -> Deployment:
@@ -219,7 +235,7 @@ class ControlPlane:
             name = deployment.name
             self._idle(name)
             self.store.set_status(name, "destroying")
-        self.store.add_event(name, "▶ Bajando" + (" y borrando los datos" if purge else ""))
+        self.store.add_event(name, "▶ " + (_("Bajando y borrando los datos") if purge else _("Bajando")))
         done = deployment.delete if purge else (lambda: self.store.set_status(name, "stopped"))
         self._background(name, lambda log: self.driver.destroy(deployment, purge=purge, log=log), done)
         return {"name": name, "status": "destroying"}
@@ -227,7 +243,8 @@ class ControlPlane:
     def _idle(self, name: str) -> None:
         current = self.store.status(name)
         if current and current["status"] in BUSY:
-            raise HTTPException(status_code=409, detail=f"{name} está {current['status']}: espera a que termine")
+            raise HTTPException(status_code=409, detail=_("{name} está {status}: espera a que termine", name=name,
+                                                          status=current["status"]))
 
     def _background(self, name: str, action: Callable, done: Callable) -> None:
         def run():
@@ -235,14 +252,16 @@ class ControlPlane:
             try:
                 action(log)
             except Exception as e:
-                message = (f"docker compose terminó con error (código {e.returncode})"
+                message = (_("docker compose terminó con código {code}", code=e.returncode)
                            if isinstance(e, subprocess.CalledProcessError) else f"{type(e).__name__}: {e}")[:500]
                 self.store.set_status(name, "error", message)
                 log(f"✗ {message}")
                 return
-            log("✔ Listo")
+            log("✔ " + _("Listo"))
             done()
-        threading.Thread(target=run, daemon=True, name=f"teselia-{name}").start()
+        # Con el contexto de la petición: los mensajes del hilo salen en su idioma
+        context = contextvars.copy_context()
+        threading.Thread(target=context.run, args=(run,), daemon=True, name=f"teselia-{name}").start()
 
     # ===================== Despliegues =====================
     def deployments(self, request: Request):
@@ -313,7 +332,7 @@ class ControlPlane:
         try:
             return {"name": body.name, "admin": body.admin, "token": self.store.add_user(body.name, body.admin)}
         except ValueError as e:
-            raise HTTPException(status_code=409 if "Ya existe" in str(e) else 400, detail=str(e))
+            raise HTTPException(status_code=409 if isinstance(e, Exists) else 400, detail=str(e))
 
     def new_token(self, name: str, request: Request):
         self._admin(request)

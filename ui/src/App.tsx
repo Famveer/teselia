@@ -37,6 +37,10 @@ export default function App() {
     setSession({ user, hardware, catalog });
   };
   useEffect(() => { if (token) start(token).catch(logout); }, []);
+  // El catálogo viene traducido según el idioma: al cambiarlo, se vuelve a pedir
+  useEffect(() => {
+    if (session) api.get<Component[]>("/api/catalog").then((catalog) => setSession((s) => s && { ...s, catalog })).catch(fail);
+  }, [lang]);
 
   const followName = (name: string) => {
     setFollow({ name, at: Date.now() });

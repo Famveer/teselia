@@ -67,8 +67,17 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Probar: `make test` y desplegar `cache` desde la UI
 - [x] UI con React + Mantine + Vite (código en `ui/`, construida en `teselia/ui/`; `make ui`, `make ui-dev`; la Action
   la construye para el paquete), en inglés, español y portugués, con modo oscuro
-- [ ] Probar: `make ui` (crea `ui/package-lock.json`: subirlo, la Action usa `npm ci`), `teselia serve` y la UI
-- [ ] CLI, errores de la API y textos del catálogo en inglés, español y portugués
+- [x] Probar: `make ui` (crea `ui/package-lock.json`: subirlo, la Action usa `npm ci`), `teselia serve` y la UI
+- [x] CLI y mensajes y errores de la API en inglés, español y portugués (`teselia/i18n.py`, `teselia/locales/`):
+  la CLI según `TESELIA_LANG` o `LANG`; la API según `Accept-Language` (la UI manda el elegido)
+- [x] Probar: `make test` (test_15_languages: todos los textos traducidos) y `teselia --help` en cada idioma
+- [x] Textos del catálogo (título, descripción, opciones y modelos) en los tres idiomas (`locales/catalog.*.json`;
+  se traducen al mostrarlos; la UI los vuelve a pedir al cambiar de idioma)
+- [x] El LLM (llama.cpp `--offline`, vllm `HF_HUB_OFFLINE`) arranca sin consultar Hugging Face si el modelo ya está
+  en la caché (el 429 de Hugging Face no lo tumba)
+- [x] RAM en GPU de embeddings y reranker según lo medido (~1.3 GB)
+- [x] Probar: `make test` y `make ui`
+- [ ] Probar el e2e del LLM sin conexión (`tests.test_e2e_llm`, `llm_multi`, `rag_full`)
 
 ## Fase 3
 

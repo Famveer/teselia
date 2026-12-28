@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 from cryptography.fernet import Fernet
 
 from teselia.config import Settings
+from teselia.i18n import _
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS deployments (
@@ -49,6 +50,10 @@ CREATE TABLE IF NOT EXISTS users (
 
 # admin es el token de administrador (TESELIA_API_KEY o api.key)
 USER_NAME = re.compile(r"^(?!admin$)[a-z][a-z0-9-]{0,30}$")
+
+
+class Exists(ValueError):
+    """Ya existe (p. ej. un usuario con ese nombre): la API responde 409."""
 
 
 class StateStore:
@@ -151,10 +156,10 @@ class StateStore:
     def add_user(self, name: str, admin: bool = False) -> str:
         """Crea el usuario y devuelve su token (no se guarda: solo su hash)."""
         if not USER_NAME.match(name):
-            raise ValueError(f"Nombre de usuario no válido: {name!r} (minúsculas, números y '-' (va delante del nombre de "
-                             f"sus despliegues); empieza por letra; hasta 31; 'admin' está reservado)")
+            raise ValueError(_("Nombre de usuario no válido: {name!r} (minúsculas, números y '-' (va delante del nombre "
+                               "de sus despliegues); empieza por letra; hasta 31; 'admin' está reservado)", name=name))
         if self._query("SELECT 1 FROM users WHERE name = ?", (name,)):
-            raise ValueError(f"Ya existe el usuario {name}")
+            raise Exists(_("Ya existe el usuario {name}", name=name))
         token = "tsl_" + tokens.token_urlsafe(32)
         self._query("INSERT INTO users (name, admin, token_hash) VALUES (?, ?, ?)", (name, int(admin), self._hash(token)))
         return token
@@ -166,16 +171,16 @@ class StateStore:
             changed = self.db.execute("UPDATE users SET token_hash = ? WHERE name = ?",
                                       (self._hash(token), name)).rowcount
         if not changed:
-            raise LookupError(f"No existe el usuario {name}")
+            raise LookupError(_("No existe el usuario {name}", name=name))
         return token
 
     def delete_user(self, name: str) -> None:
         """Solo sin despliegues (primero se borran o se pasan a otro)."""
         if self._query("SELECT 1 FROM deployments WHERE owner = ?", (name,)):
-            raise ValueError(f"{name} tiene despliegues: bórralos antes")
+            raise ValueError(_("{name} tiene despliegues: bórralos antes", name=name))
         with self.lock:
             if not self.db.execute("DELETE FROM users WHERE name = ?", (name,)).rowcount:
-                raise LookupError(f"No existe el usuario {name}")
+                raise LookupError(_("No existe el usuario {name}", name=name))
 
     def user_by_token(self, token: str) -> Optional[Dict]:
         rows = self._query("SELECT name, admin FROM users WHERE token_hash = ?", (self._hash(token),))
