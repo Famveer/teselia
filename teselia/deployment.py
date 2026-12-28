@@ -24,6 +24,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 import yaml
 
+from teselia import __version__
 from teselia.budget import Budget
 from teselia.catalog import Catalog, Component
 from teselia.config import Settings
@@ -163,7 +164,8 @@ class Deployment:
     def env(self) -> Dict[str, str]:
         """Variables de los compose.yaml: <COMPONENTE>_<CLAVE> de opciones, claves y puertos, y <COMPONENTE>_DIR."""
         env = {"TESELIA_BIND": self.settings.bind, "TESELIA_HF_CACHE": str(self.settings.hf_cache),
-               "TESELIA_HF_TOKEN": self.settings.hf_token}
+               "TESELIA_HF_TOKEN": self.settings.hf_token, "TESELIA_REGISTRY": self.settings.registry,
+               "TESELIA_VERSION": __version__}
         for name, state in self.components.items():
             prefix = name.upper().replace("-", "_")
             for key, value in {**state["params"], **state["secrets"], **state["ports"],

@@ -1,8 +1,31 @@
-# Docs en línea: mkdocs serve para verlas en local (pip install mkdocs-material); las publica .github/workflows/docs.yml
+# Online docs in English, Spanish and Portuguese (<page>.md, <page>.es.md, <page>.pt.md), with a language switcher.
+# Locally: pip install mkdocs-material mkdocs-static-i18n && mkdocs serve. Published by .github/workflows/docs.yml
 site_name: Teselia
+site_url: https://famveer.github.io/teselia/
+repo_url: https://github.com/Famveer/teselia
 theme:
   name: material
-  language: es
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: es
+          name: Español
+          build: true
+          nav_translations:
+            Home: Inicio
+            Installation: Instalación
+        - locale: pt
+          name: Português
+          build: true
+          nav_translations:
+            Home: Início
+            Installation: Instalação
 nav:
-  - Inicio: index.md
-  - Instalación: installation.md
+  - Home: index.md
+  - Installation: installation.md

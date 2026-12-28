@@ -79,11 +79,15 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Paquete pip/pipx: catálogo dentro del paquete (`teselia/components/`), datos en `TESELIA_HOME` (el repositorio
   en desarrollo, `~/.teselia` instalado), `teselia --version`, `make dist`; GitHub Actions: PyPI al subir un tag
   `vX.Y.Z` (trusted publishing) y docs con MkDocs en GitHub Pages
-- [ ] Probar: `make install`, `make test`, `make dist` y `pipx install dist/*.whl` en otra carpeta (`teselia deploy`
-  con datos en `~/.teselia`); en pypi.org registrar el publicador (repo, `publish.yml`, entorno `pypi`) y activar
-  GitHub Pages (rama `gh-pages`)
-- [ ] Imágenes propias (rag, reader) en un registro (GHCR) con el tag de la versión: hoy se construyen en la máquina
-  desde el paquete la primera vez (~2-5 min)
+- [x] Publicado en PyPI (0.1.0, licencia Apache-2.0): publicador de confianza y entorno `pypi` con aprobación
+- [ ] Probar la versión publicada en un entorno limpio: `pipx install teselia`, `teselia deploy demo cache` (datos en
+  `~/.teselia`) y la UI; activar GitHub Pages (rama `gh-pages`) para las docs
+- [x] Imágenes propias (rag, reader) en GHCR (`ghcr.io/famveer/teselia-<componente>:<versión>`, `TESELIA_REGISTRY`):
+  publish.yml las sube antes de PyPI; DockerDriver las descarga y, si no están publicadas, las construye
+- [x] Docs y Readme en inglés (PyPI), docs también en español y portugués (mkdocs-static-i18n, selector de idioma)
+- [ ] Probar: `make test`, versión 0.1.1 (release `v0.1.1`: imágenes en GHCR públicas, Readme en PyPI), docs en
+  https://famveer.github.io/teselia/ (GitHub Pages: rama `gh-pages`) y `pipx install teselia` + `teselia deploy demo
+  rag` sin construir
 - [x] Nombres `<usuario>-<nombre>` para los despliegues de cada usuario
 - [x] Gateway (Traefik, `teselia-gateway`): una sola entrada para los componentes HTTP por subdominio
   (`<componente>.<despliegue>.<TESELIA_DOMAIN>`), conectado a la red de cada despliegue; HTTPS con

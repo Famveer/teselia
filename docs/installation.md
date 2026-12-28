@@ -1,115 +1,118 @@
-# Instalación
+# Installation
 
-## Requisitos
+## Requirements
 
-| | Versión | Comprobar |
+| | Version | Check |
 |---|---|---|
 | Linux | — | |
-| Docker con Compose v2 | Compose ≥ 2.12 | `docker compose version` |
+| Docker with Compose v2 | Compose ≥ 2.12 | `docker compose version` |
 | Python | ≥ 3.9 | `python3 --version` |
-| GPU NVIDIA (opcional) | driver con CUDA ≥ 12.4 | `nvidia-smi` |
-| NVIDIA Container Toolkit (solo con GPU) | — | `docker run --rm --gpus all ubuntu nvidia-smi` |
+| NVIDIA GPU (optional) | driver with CUDA ≥ 12.4 | `nvidia-smi` |
+| NVIDIA Container Toolkit (GPU only) | — | `docker run --rm --gpus all ubuntu nvidia-smi` |
 
-Sin GPU, todo corre en CPU.
+Without a GPU, everything runs on CPU.
 
-Docker sin `sudo`: `sudo usermod -aG docker $USER` y volver a iniciar sesión.
+Docker without `sudo`: `sudo usermod -aG docker $USER` and log in again.
 
-## Entorno de Python (recomendado)
+## Python environment (recommended)
 
-Elige uno; Teselia se instala dentro y el comando `teselia` queda en ese entorno.
+Pick one; Teselia is installed inside it and the `teselia` command lives in that environment.
 
-| Herramienta | Crear | Activar (cada terminal) |
+| Tool | Create | Activate (each terminal) |
 |---|---|---|
 | venv | `python3 -m venv .venv` | `source .venv/bin/activate` |
 | Anaconda / Miniconda | `conda create -n teselia python=3.12` | `conda activate teselia` |
-| pyenv | `pyenv install 3.12 && pyenv virtualenv 3.12 teselia` | `pyenv activate teselia` (o `pyenv local teselia` en la carpeta) |
+| pyenv | `pyenv install 3.12 && pyenv virtualenv 3.12 teselia` | `pyenv activate teselia` (or `pyenv local teselia` in the folder) |
 
-Sin entorno se instala en el Python del sistema (o del `base` de conda).
+Without an environment it is installed in the system Python (or conda's `base`).
 
-## Versión publicada (pip / pipx)
+## Released version (pip / pipx)
 
 ```bash
-pipx install teselia          # o: pip install teselia (dentro de un entorno)
+pipx install teselia          # or: pip install teselia (inside an environment)
 teselia --version
 ```
 
-Datos en `~/.teselia` (otro: `export TESELIA_HOME=/ruta`). Configuración opcional en `~/.teselia/.env` (variables
-de [.env.example](https://github.com/Famveer/teselia/blob/main/.env.example)). Actualizar: `pipx upgrade teselia`.
+Data in `~/.teselia` (another folder: `export TESELIA_HOME=/path`). Optional settings in `~/.teselia/.env` (variables
+from [.env.example](https://github.com/Famveer/teselia/blob/main/.env.example)). Upgrade: `pipx upgrade teselia`.
 
-## Desde el repositorio (desarrollo)
+## From the repository (development)
 
 ```bash
-git clone <url-del-repo> teselia && cd teselia
-# activar el entorno elegido
-cp .env.example .env          # todo tiene valor por defecto
-make install                  # dependencias + comando teselia (pip install -e '.[dev]')
-make test                     # comprobación rápida (segundos, sin contenedores)
+git clone https://github.com/Famveer/teselia.git && cd teselia
+# activate the chosen environment
+cp .env.example .env          # everything has a default value
+make install                  # dependencies + teselia command (pip install -e '.[dev]')
+make test                     # quick check (seconds, no containers)
 teselia --help
 ```
 
-`-e` (editable): Teselia usa el catálogo y guarda su estado en esta carpeta. No moverla después de instalar
-(si se mueve: `make install` otra vez).
+`-e` (editable): Teselia uses the catalog and keeps its state in this folder. Do not move it after installing
+(if moved: `make install` again).
 
-## Usar
+## Usage
 
-**UI y API**
+**UI and API**
 
 ```bash
 teselia serve      # UI: http://127.0.0.1:8700 · API: http://127.0.0.1:8700/api/...
-cat state/api.key             # token de administrador
-teselia users add ana         # token de un usuario (solo ve sus despliegues); --admin: ve todo
+cat state/api.key             # admin token (with pipx: ~/.teselia/state/api.key)
+teselia users add ana         # a user's token (sees only their deployments); --admin: sees everything
 ```
 
 **CLI**
 
 ```bash
-teselia hardware                         # qué tiene esta máquina
-teselia catalog                          # componentes y opciones
-teselia plan demo rag llm                # qué levantaría y cuánta memoria (sin desplegar)
-teselia deploy demo rag llm              # despliega (agrega las dependencias)
-teselia outputs demo > connection.env    # URLs y claves para tu backend
-teselia destroy demo                     # baja (conserva los datos)
-teselia destroy demo --purge             # baja y borra los datos
+teselia hardware                         # what this machine has
+teselia catalog                          # components and options
+teselia plan demo rag llm                # what would run and how much memory (without deploying)
+teselia deploy demo rag llm              # deploys (adds the dependencies)
+teselia outputs demo > connection.env    # URLs and keys for your backend
+teselia destroy demo                     # stops it (keeps the data)
+teselia destroy demo --purge             # stops it and deletes the data
 ```
 
-Con make:
+With make:
 
 ```bash
-make status                   # tabla de contenedores (todos y el gateway)
-make status user ana          # solo los de ana
-make clean user ana           # borra los despliegues de ana, sus datos y el usuario (pregunta antes)
-make clean                    # borra todo Teselia y empieza de cero (quedan imágenes y modelos)
+make status                   # container table (all of them and the gateway)
+make status user ana          # only ana's
+make clean user ana           # deletes ana's deployments, their data and the user (asks first)
+make clean                    # deletes all of Teselia and starts from scratch (images and models stay)
 ```
 
-Sin `make install`, lo mismo con `python3 -m teselia ...`.
+Without `make install`, the same with `python3 -m teselia ...`.
 
-Opciones: `--set componente.opción=valor` (p. ej. `--set llm.users=multi`).
+Options: `--set component.option=value` (e.g. `--set llm.users=multi`).
 
-## Dónde queda cada cosa
+## Where things are
 
-En `TESELIA_HOME`: la carpeta del repositorio (desarrollo) o `~/.teselia` (pip / pipx).
+In `TESELIA_HOME`: the repository folder (development) or `~/.teselia` (pip / pipx).
 
-| Carpeta | Qué |
+| Folder | What |
 |---|---|
-| `state/` | Base de estado, clave de cifrado y token. **No borrar ni compartir.** |
-| `deployments/` | Copia de los componentes de cada despliegue |
-| `cache/huggingface/` | Modelos descargados (compartidos entre despliegues) |
-| `gateway/` | Rutas del gateway, una por despliegue (las escribe Teselia) |
-| Volúmenes de Docker `teselia-<nombre>_*` | Datos de cada despliegue |
+| `state/` | State database, encryption key and token. **Do not delete or share.** |
+| `deployments/` | Copy of the components of each deployment |
+| `cache/huggingface/` | Downloaded models (shared between deployments) |
+| `gateway/` | Gateway routes, one per deployment (written by Teselia) |
+| Docker volumes `teselia-<name>_*` | Data of each deployment |
 
-## Pruebas completas (opcional)
+The own images (rag, reader) are downloaded from `ghcr.io/famveer` with the Teselia version; if they are not
+published (e.g. in development), they are built locally (a few minutes the first time).
 
-```bash
-make test-e2e cache           # uno, liviano (segundos)
-make test-e2e                 # todos: descarga imágenes y modelos (~20 GB la primera vez)
-```
-
-## Desinstalar
+## Full tests (optional)
 
 ```bash
-make clean                    # despliegues, datos, gateway y estado (con pipx: teselia clean)
-pip uninstall teselia         # con pipx: pipx uninstall teselia
-rm -rf cache                  # modelos descargados (con pipx: rm -rf ~/.teselia)
+make test-e2e cache           # one, light (seconds)
+make test-e2e                 # all: downloads images and models (~20 GB the first time)
 ```
-Con entorno propio, también se puede borrar el entorno (`conda env remove -n teselia`, `pyenv virtualenv-delete
-teselia` o `rm -rf .venv`).
+
+## Uninstall
+
+```bash
+make clean                    # deployments, data, gateway and state (with pipx: teselia clean)
+pip uninstall teselia         # with pipx: pipx uninstall teselia
+rm -rf cache                  # downloaded models (with pipx: rm -rf ~/.teselia)
+```
+With your own environment, you can also delete it (`conda env remove -n teselia`, `pyenv virtualenv-delete
+teselia` or `rm -rf .venv`).

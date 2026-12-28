@@ -1,7 +1,8 @@
 services:
   reader:
-    # Imagen propia: se construye en local desde image/ la primera vez (luego se publicará en un registro)
-    image: teselia/reader:0.1.0
+    # Imagen propia: la publicada en el registro con la versión de Teselia (DockerDriver la descarga); si no
+    # está (p. ej. en desarrollo) o con --build, se construye en local desde image/
+    image: ${TESELIA_REGISTRY}/teselia-reader:${TESELIA_VERSION}
     build: ${READER_DIR}/image
     restart: unless-stopped
     environment:

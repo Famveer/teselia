@@ -1,8 +1,9 @@
 # API y worker de ingesta con la misma imagen. Dependencias por la red interna del despliegue; reranker y llm son
 # opcionales: sin su token (${..._API_KEY:-}) el RAG no los usa
 x-rag: &rag
-  # Imagen propia: se construye en local desde image/ la primera vez (luego se publicará en un registro)
-  image: teselia/rag:0.1.0
+  # Imagen propia: la publicada en el registro con la versión de Teselia (DockerDriver la descarga); si no
+  # está (p. ej. en desarrollo) o con --build, se construye en local desde image/
+  image: ${TESELIA_REGISTRY}/teselia-rag:${TESELIA_VERSION}
   build: ${RAG_DIR}/image
   restart: unless-stopped
   environment:

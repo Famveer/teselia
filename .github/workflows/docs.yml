@@ -1,9 +1,11 @@
-# Docs en línea (GitHub Pages, rama gh-pages) cada vez que cambian docs/ o mkdocs.yml en main
+# Online docs (GitHub Pages, gh-pages branch) whenever docs/ or mkdocs.yml change on main, or by hand (Actions → docs
+# → Run workflow)
 name: docs
 on:
   push:
     branches: [main]
     paths: ["docs/**", "mkdocs.yml"]
+  workflow_dispatch:
 
 jobs:
   docs:
@@ -15,4 +17,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install mkdocs-material && mkdocs gh-deploy --force
+      - run: pip install mkdocs-material mkdocs-static-i18n && mkdocs gh-deploy --force

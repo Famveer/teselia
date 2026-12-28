@@ -69,5 +69,7 @@ class Settings:
         self.gateway_dir = self.home / get("TESELIA_GATEWAY_DIR", "gateway")
         # Caché de modelos de Hugging Face, compartida por todos los despliegues (cada modelo se descarga una vez)
         self.hf_cache = self.home / get("TESELIA_HF_CACHE", "cache/huggingface")
+        # Registro de las imágenes propias (rag, reader): <registro>/teselia-<componente>:<versión de Teselia>
+        self.registry = get("TESELIA_REGISTRY", "ghcr.io/famveer").rstrip("/")
         # Token de Hugging Face: solo para modelos privados o con acceso restringido
         self.hf_token = get("TESELIA_HF_TOKEN", "")

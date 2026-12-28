@@ -43,9 +43,25 @@ class DockerDriver:
         """Levanta los componentes y espera a que todos estén sanos (healthcheck); baja los que ya no se eligieron.
         Las imágenes propias (build en su compose.yaml) se construyen si faltan; con build, siempre."""
         self.gateway(deployment.settings, log)
+        if not build:
+            self._pull_own(deployment, log)
         self._compose(deployment, "up", "-d", "--wait", "--remove-orphans", *(["--build"] if build else []), log=log)
         if deployment.settings.gateway:
             self._network(deployment, "connect")
+
+    def _pull_own(self, deployment: Deployment, log: Log) -> None:
+        """Imágenes propias (las que tienen build) que no están en la máquina: se descargan del registro; si no están
+        publicadas (p. ej. la versión dev), compose up las construye."""
+        with deployment.env_file() as env_file:
+            config = json.loads(subprocess.run(self.command(deployment, env_file, "config", "--format", "json"),
+                                               capture_output=True, text=True, check=True).stdout)
+        say = log or print
+        for image in sorted({s["image"] for s in config["services"].values() if s.get("build") and s.get("image")}):
+            if subprocess.run(self.docker + ["image", "inspect", image], capture_output=True).returncode == 0:
+                continue
+            say(f"Descargando {image}")
+            if subprocess.run(self.docker + ["pull", "-q", image], capture_output=True).returncode != 0:
+                say(f"{image} no está publicada: se construye en local (unos minutos la primera vez)")
 
     def containers(self, deployment: Deployment) -> List[dict]:
         """Contenedores del despliegue: servicio, estado (running, exited...) y salud (healthy, starting...)."""
