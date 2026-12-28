@@ -5,6 +5,8 @@ description: Convierte textos en vectores para búsqueda semántica. API de TEI 
 depends_on: []
 ports:
   port: 80
+# El puerto HTTP: pasa por el gateway ({url} en outputs)
+gateway: port
 # Dónde corre: Teselia agrega las opciones device (auto | cpu | gpu) y gpu_id. Con GPU, la imagen depende de su
 # arquitectura (compute capability de nvidia-smi) y se suma compose.gpu.yaml. TEI 1.8 en GPU: driver con CUDA >= 12.2
 device:
@@ -18,6 +20,7 @@ device:
       "89": ghcr.io/huggingface/text-embeddings-inference:89-1.8.3
       "90": ghcr.io/huggingface/text-embeddings-inference:hopper-1.8.3
 params:
+  tokenization_workers: {default: 4, description: Procesos que preparan el texto (tokenizan)}
   model: {default: intfloat/multilingual-e5-base, description: "Modelo de Hugging Face (teselia models embeddings)"}
 # Modelos elegibles con su memoria aproximada (GB; en GPU incluye el contexto CUDA y los lotes de TEI). Otro modelo
 # de Hugging Face también sirve, sin estimación
@@ -32,6 +35,6 @@ models:
                 cpu: {ram_gb: 2.5}, gpu: {vram_gb: 2.8, ram_gb: 0.8}}
 secrets: [api_key]
 outputs:
-  EMBEDDINGS_URL: "http://{host}:{port}"
+  EMBEDDINGS_URL: "{url}"
   EMBEDDINGS_API_KEY: "{api_key}"
   EMBEDDINGS_MODEL: "{model}"

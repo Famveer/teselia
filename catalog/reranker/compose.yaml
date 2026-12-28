@@ -5,6 +5,8 @@ services:
     command:
       - --model-id=${RERANKER_MODEL}
       - --port=80
+      # Por defecto, uno por núcleo (24 aquí): cada uno carga el tokenizador y suma RAM al límite del contenedor
+      - --tokenization-workers=${RERANKER_TOKENIZATION_WORKERS}
       - --max-client-batch-size=${RERANKER_MAX_TEXTS}
       # Token: cada petición lleva Authorization: Bearer <api_key>
       - --api-key=${RERANKER_API_KEY}

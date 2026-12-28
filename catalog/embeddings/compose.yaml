@@ -5,6 +5,8 @@ services:
     command:
       - --model-id=${EMBEDDINGS_MODEL}
       - --port=80
+      # Por defecto, uno por núcleo (24 aquí): cada uno carga el tokenizador y suma RAM al límite del contenedor
+      - --tokenization-workers=${EMBEDDINGS_TOKENIZATION_WORKERS}
       # Token: cada petición lleva Authorization: Bearer <api_key>
       - --api-key=${EMBEDDINGS_API_KEY}
     environment:

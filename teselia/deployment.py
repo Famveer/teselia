@@ -1,20 +1,26 @@
 """Un despliegue: componentes elegidos, con sus opciones, claves y puertos.
 
-Todo queda en deployments/<nombre>/ para poder revisarlo:
-  deployment.yaml   estado (lo que se eligió, las claves generadas y los puertos asignados)
-  .env              variables que leen los compose.yaml (<COMPONENTE>_<CLAVE>)
-  connection.env    ficha de conexión para el backend del usuario
-  components/       copia de cada componente del catálogo (lo que se levantó)
+El estado (lo que se eligió, las claves generadas y los puertos asignados) está en la base de estado
+(teselia/state.py, claves cifradas). En deployments/<nombre>/components/ queda la copia de cada componente del
+catálogo (lo que se levantó). El .env que leen los compose.yaml (<COMPONENTE>_<CLAVE>, con las claves) se escribe solo
+mientras corre cada comando de compose (env_file).
+
+compose.limits.yaml (en deployments/<nombre>/, se suma al final): límite de RAM y CPU de cada contenedor.
+<TESELIA_GATEWAY_DIR>/<nombre>.yaml: rutas del gateway (Traefik) a los componentes HTTP del despliegue.
 
 Componentes con device (cpu/gpu): la imagen sale de la GPU detectada (arquitectura y CUDA del driver). Archivos de
 compose que se suman si existen: compose.<opción de la variante>.yaml, compose.gpu.yaml (con GPU) y
 compose.<opción>.gpu.yaml.
 """
+import os
 import re
 import secrets
 import shutil
 import socket
-from typing import Dict, List, Optional, Tuple
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Dict, Iterator, List, Optional, Tuple
 
 import yaml
 
@@ -22,8 +28,13 @@ from teselia.budget import Budget
 from teselia.catalog import Catalog, Component
 from teselia.config import Settings
 from teselia.hardware import Hardware
+from teselia.state import StateStore
 
-NAME = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
+# Hasta 63: los de un usuario llevan su nombre delante (ana-demo)
+NAME = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+# Mínimo del límite de RAM (GB): con GPU, el runtime de CUDA y la carga del modelo usan RAM del host aunque la
+# estimación (lo que queda al correr) sea baja
+MIN_MEM_GB = {"cpu": 0.5, "gpu": 4.0}
 
 
 class Unavailable(ValueError):
@@ -36,15 +47,15 @@ def version(text: str) -> tuple:
 
 class Deployment:
 
-    def __init__(self, name: str, settings: Settings):
+    def __init__(self, name: str, settings: Settings, store: Optional[StateStore] = None):
         if not NAME.match(name):
             raise ValueError(f"Nombre de despliegue no válido: {name!r} (minúsculas, números y guiones; "
-                             f"empieza por letra; hasta 31)")
+                             f"empieza por letra; hasta 63)")
         self.name, self.settings = name, settings
         self.dir = settings.deployments_dir / name
-        self.state_file = self.dir / "deployment.yaml"
-        self.components: Dict[str, dict] = (yaml.safe_load(self.state_file.read_text())["components"]
-                                            if self.state_file.is_file() else {})
+        self.store = store or StateStore(settings)
+        saved = self.store.get(name)
+        self.components: Dict[str, dict] = saved["components"] if saved else {}
         # Avisos del último plan (p. ej. "no hay GPU: corre en CPU")
         self.notes: List[str] = []
 
@@ -54,7 +65,7 @@ class Deployment:
         return f"teselia-{self.name}"
 
     def exists(self) -> bool:
-        return self.state_file.is_file()
+        return self.store.get(self.name) is not None
 
     def plan(self, components: List[Component], sets: Dict[str, str]) -> None:
         """Fija los componentes del despliegue: conserva las claves, puertos y opciones de los que ya estaban, genera
@@ -64,7 +75,7 @@ class Deployment:
             name, _, param = key.partition(".")
             if name not in chosen or param not in chosen[name].params:
                 raise ValueError(f"Opción desconocida: {key} (opciones: {self._known_params(components)})")
-        used = {port for state in self.components.values() for port in state["ports"].values()}
+        used = self.store.ports()
         planned = {}
         for c in components:
             old = self.components.get(c.name, {})
@@ -96,8 +107,58 @@ class Deployment:
             # Solo para quien reserva la GPU por adelantado (vllm: ${LLM_VRAM_FRACTION} en su compose)
             if device == "gpu" and any("_VRAM_FRACTION}" in f.read_text() for f in c.path.glob("compose*.yaml")):
                 runtime["vram_fraction"] = self._vram_fraction(c, state)
+            self._limits(c, state)
             planned[c.name] = state
         self.components = planned
+
+    def _limits(self, c: Component, state: dict) -> None:
+        """runtime mem_limit_gb y cpus (None = sin límite): de las opciones, o auto (estimación × factor y
+        TESELIA_CPUS_LIMIT)."""
+        params, runtime = state["params"], state["runtime"]
+        for key in ("mem_limit", "cpus"):
+            value = params[key]
+            if value != "auto":
+                try:
+                    if float(value) < 0:
+                        raise ValueError
+                except ValueError:
+                    raise ValueError(f"{c.name}.{key}={value} no válido (auto, 0 o un número)") from None
+        device = runtime.get("device", "cpu")
+        if params["mem_limit"] == "auto":
+            est = Budget.estimate(c, state)
+            if est is None:
+                self.notes.append(f"{c.name}: sin límite de RAM (memoria desconocida; --set {c.name}.mem_limit=GB)")
+                runtime["mem_limit_gb"] = None
+            else:
+                runtime["mem_limit_gb"] = round(max(MIN_MEM_GB[device], est["ram_gb"] * self.settings.mem_limit_factor),
+                                                1)
+        else:
+            runtime["mem_limit_gb"] = float(params["mem_limit"]) or None
+        cpus = self.settings.cpus_limit if params["cpus"] == "auto" else params["cpus"]
+        runtime["cpus"] = float(cpus) if cpus and float(cpus) else None
+
+    def limits(self) -> dict:
+        """compose.limits.yaml: mem_limit y cpus de cada servicio de cada componente (los nombres salen de sus
+        compose).
+
+        ponytail: un componente con varios servicios (rag: API y worker) da a cada uno el límite del componente
+        entero; una cifra por servicio en la ficha si hace falta."""
+        services = {}
+        for service, name in self.services().items():
+            runtime = self.components[name].get("runtime", {})
+            limit = {}
+            if runtime.get("mem_limit_gb"):
+                limit["mem_limit"] = f"{int(runtime['mem_limit_gb'] * 1024)}m"
+            if runtime.get("cpus"):
+                limit["cpus"] = runtime["cpus"]
+            if limit:
+                services[service] = limit
+        return {"services": services}
+
+    def services(self) -> Dict[str, str]:
+        """Servicio de compose → componente (rag tiene dos: rag y rag-worker)."""
+        return {service: name for name in self.components for file in self._component_files(name)
+                for service in (yaml.safe_load(Path(file).read_text()) or {}).get("services", {})}
 
     def env(self) -> Dict[str, str]:
         """Variables de los compose.yaml: <COMPONENTE>_<CLAVE> de opciones, claves y puertos, y <COMPONENTE>_DIR."""
@@ -111,30 +172,57 @@ class Deployment:
             env[f"{prefix}_DIR"] = str(self.dir / "components" / name)
         return env
 
+    def url(self, c: Component) -> str:
+        """URL del puerto HTTP del componente: por el gateway (<componente>.<despliegue>.<dominio>) o el puerto directo."""
+        s = self.settings
+        if not s.gateway:
+            return f"http://{s.public_host}:{self.components[c.name]['ports'][c.gateway]}"
+        scheme = "https" if s.gateway_cert else "http"
+        port = "" if s.gateway_port == {"http": 80, "https": 443}[scheme] else f":{s.gateway_port}"
+        return f"{scheme}://{c.name}.{self.name}.{s.domain}{port}"
+
+    def routes(self, catalog: Catalog) -> dict:
+        """Rutas de Traefik (proveedor de archivos): subdominio → contenedor (<proyecto>-<componente>-1), al que el
+        gateway llega por la red del despliegue (DockerDriver lo conecta)."""
+        routers, services = {}, {}
+        for name in self.components:
+            c = catalog.get(name)
+            if not c.gateway:
+                continue
+            key = f"{self.name}-{name}"
+            routers[key] = {"rule": f"Host(`{name}.{self.name}.{self.settings.domain}`)", "service": key,
+                            "entryPoints": ["web"], **({"tls": {}} if self.settings.gateway_cert else {})}
+            services[key] = {"loadBalancer": {"servers": [
+                {"url": f"http://{self.project}-{name}-1:{c.ports[c.gateway]}"}]}}
+        return {"http": {"routers": routers, "services": services}} if routers else {}
+
     def outputs(self, catalog: Catalog) -> Dict[str, str]:
         """Ficha de conexión: las plantillas de outputs de cada componente, con sus valores."""
         outputs = {}
         for name, state in self.components.items():
-            values = {"host": self.settings.public_host, **state["params"], **state["secrets"], **state["ports"]}
-            for key, template in catalog.get(name).outputs.items():
+            c = catalog.get(name)
+            values = {"host": self.settings.public_host, **state["params"], **state["secrets"], **state["ports"],
+                      **({"url": self.url(c)} if c.gateway else {})}
+            for key, template in c.outputs.items():
                 outputs[key] = template.format(**values)
         return outputs
 
     def compose_files(self) -> List[str]:
-        files = []
-        for name, state in self.components.items():
-            folder = self.dir / "components" / name
-            runtime = state.get("runtime", {})
-            variant, gpu = runtime.get("variant"), runtime.get("device") == "gpu"
-            for file in ("compose.yaml", variant and f"compose.{variant}.yaml", gpu and "compose.gpu.yaml",
-                         variant and gpu and f"compose.{variant}.gpu.yaml"):
-                if file and (folder / file).is_file():
-                    files.append(str(folder / file))
-        return files
+        files = [file for name in self.components for file in self._component_files(name)]
+        limits = self.dir / "compose.limits.yaml"
+        return files + ([str(limits)] if limits.is_file() else [])
 
-    def save(self, catalog: Catalog) -> None:
-        """Escribe el estado, el .env, la ficha de conexión y la copia de los componentes (solo legibles por el
-        dueño: llevan las claves)."""
+    def _component_files(self, name: str) -> List[str]:
+        folder = self.dir / "components" / name
+        runtime = self.components[name].get("runtime", {})
+        variant, gpu = runtime.get("variant"), runtime.get("device") == "gpu"
+        return [str(folder / file) for file in ("compose.yaml", variant and f"compose.{variant}.yaml",
+                                                gpu and "compose.gpu.yaml",
+                                                variant and gpu and f"compose.{variant}.gpu.yaml")
+                if file and (folder / file).is_file()]
+
+    def save(self, catalog: Catalog, owner: Optional[str] = None) -> None:
+        """Guarda el estado en la base y copia los componentes."""
         self.dir.mkdir(parents=True, exist_ok=True)
         self.dir.chmod(0o700)
         # Antes del up: si Docker la crea, queda de root (los componentes montan <caché>/hub)
@@ -142,13 +230,31 @@ class Deployment:
         shutil.rmtree(self.dir / "components", ignore_errors=True)
         for name in self.components:
             shutil.copytree(catalog.get(name).path, self.dir / "components" / name)
-        self._write(self.state_file, yaml.safe_dump({"name": self.name, "components": self.components},
-                                                    sort_keys=False, allow_unicode=True))
-        self._write(self.dir / ".env", "".join(f"{k}={v}\n" for k, v in self.env().items()))
-        self._write(self.dir / "connection.env", "".join(f"{k}={v}\n" for k, v in self.outputs(catalog).items()))
+        # Límites de cada contenedor (sin claves: puede quedar en disco)
+        (self.dir / "compose.limits.yaml").write_text(yaml.safe_dump(self.limits(), sort_keys=False))
+        routes, path = self.routes(catalog), self.settings.gateway_dir / f"{self.name}.yaml"
+        if self.settings.gateway and routes:
+            self.settings.gateway_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(yaml.safe_dump(routes, sort_keys=False))
+        else:
+            path.unlink(missing_ok=True)
+        self.store.save(self.name, self.components, owner)
+
+    @contextmanager
+    def env_file(self) -> Iterator[Path]:
+        """.env de compose (con las claves; solo legible por el dueño) mientras dura el bloque; luego se borra."""
+        fd, path = tempfile.mkstemp(prefix=".env.", dir=self.dir)
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write("".join(f"{k}={v}\n" for k, v in self.env().items()))
+            yield Path(path)
+        finally:
+            os.unlink(path)
 
     def delete(self) -> None:
         shutil.rmtree(self.dir, ignore_errors=True)
+        (self.settings.gateway_dir / f"{self.name}.yaml").unlink(missing_ok=True)
+        self.store.delete(self.name)
 
     def _resolve(self, c: Component, params: Dict[str, str]) -> Dict[str, str]:
         """Dispositivo, imagen y opción de la variante con que corre el componente. Si la opción elegida no puede
@@ -216,13 +322,8 @@ class Deployment:
             return "0.85"
         return f"{min(0.95, est['vram_gb'] / gpu.vram_total_gb + 0.03):.2f}"
 
-    @staticmethod
-    def _write(path, text: str) -> None:
-        path.write_text(text)
-        path.chmod(0o600)
-
     def _free_port(self, used: set) -> int:
-        """Un puerto libre del host que no use otro componente de este despliegue."""
+        """Un puerto libre del host que no tenga asignado ningún despliegue."""
         # ponytail: libre al planear, no reservado; si otro proceso lo toma antes del up, compose falla y basta con
         # volver a desplegar (no se reasigna solo)
         while True:

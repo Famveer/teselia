@@ -4,13 +4,15 @@ description: Almacenamiento de objetos compatible con S3 para documentos y archi
 depends_on: []
 ports:
   port: 8333
+# El puerto HTTP: pasa por el gateway ({url} en outputs)
+gateway: port
 params: {}
 # Memoria aproximada (GB)
 resources:
   cpu: {ram_gb: 0.3}
 secrets: [access_key, secret_key]
 outputs:
-  S3_ENDPOINT: "http://{host}:{port}"
+  S3_ENDPOINT: "{url}"
   S3_ACCESS_KEY: "{access_key}"
   S3_SECRET_KEY: "{secret_key}"
   S3_REGION: "us-east-1"

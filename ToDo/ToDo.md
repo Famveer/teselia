@@ -52,12 +52,50 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   configurable (es, en, pt); `reranker` y `llm` opcionales (sin llm devuelve los fragmentos)
 - [x] Probar: `make test`, `make test-e2e rag` y `make test-e2e rag_full`
 
-## Pendientes conocidos
+## Fase 2
+
+- [x] Base de estado (SQLite, `TESELIA_STATE_DIR`) para la CLI y la API: despliegues con su estado y sus claves
+  cifradas (`TESELIA_SECRET_KEY`), eventos; el `.env` de compose existe solo mientras corre cada comando; los puertos
+  no se repiten entre despliegues
+- [x] Probar: `make test` y `make test-e2e`
+- [x] API del plano de control (`teselia serve`, FastAPI en el host, token de administrador): hardware, catálogo,
+  plan, despliegues en segundo plano (una operación a la vez) con su progreso (SSE), contenedores, ficha de conexión
+  y destroy
+- [x] Probar: `make install` (agrega fastapi, uvicorn y httpx) y `make test`
+- [x] UI en HTML y JavaScript simple (servida por la API): hardware, casillas con dependencias, opciones, memoria en
+  vivo, progreso, ficha de conexión y lista de despliegues
+- [x] Probar: `make test` y desplegar `cache` desde la UI
+- [ ] Después: UI más cuidada con React y un paso de build (Vite), sobre la misma API
+
+## Fase 3
+
+- [x] Límites por contenedor (`compose.limits.yaml` del despliegue): RAM = estimada × `TESELIA_MEM_LIMIT_FACTOR`
+  (mínimo 0,5 GB; 4 GB con GPU), CPU con `TESELIA_CPUS_LIMIT`; opciones `mem_limit` y `cpus` en cada componente
+  (0 = sin límite); el plan los muestra
+- [x] Probar: `make test` y `make test-e2e` (TEI con 4 tokenizadores: con 24, el reranker pasaba su límite)
+- [x] API keys y usuarios: un token por usuario (`teselia users`, `/api/users`; guardado como hash), cada uno ve y
+  maneja sus despliegues; los usuarios admin ven todo
+- [ ] Probar: `make test` y entrar a la UI con el token de un usuario
+- [ ] Publicar como paquete (pip/pipx): catálogo dentro del paquete y datos en la carpeta del usuario
+  (`TESELIA_HOME`), versiones en PyPI y docs en línea
+- [x] Nombres `<usuario>-<nombre>` para los despliegues de cada usuario
+- [x] Gateway (Traefik, `teselia-gateway`): una sola entrada para los componentes HTTP por subdominio
+  (`<componente>.<despliegue>.<TESELIA_DOMAIN>`), conectado a la red de cada despliegue; HTTPS con
+  `TESELIA_GATEWAY_CERT`; `TESELIA_GATEWAY=off` para los puertos directos
+- [x] Probar: `make test` y `make test-e2e` (las URLs HTTP pasan por el gateway; sin keep-alive a los contenedores:
+  reusaba la conexión al contenedor anterior del mismo nombre)
+- [x] `make status [user <u>]`, `make clean [user <u>] [y]` y tabla de resultados en `make test` / `make test-e2e`
+- [ ] Gateway: Let's Encrypt en un servidor; vectors y cache por el gateway (TCP con TLS); quitar los puertos
+  directos de los componentes HTTP (hoy siguen en `TESELIA_BIND`, 127.0.0.1)
+- [x] Monitoreo por despliegue (`teselia/monitor.py`): CPU, RAM/límite, VRAM (nvidia-smi → contenedor) y
+  reinicios por contenedor; avisos si pasa la estimación (`TESELIA_MONITOR_MARGIN`), si la RAM pasa
+  `TESELIA_MONITOR_LIMIT_PCT` del límite o si Docker lo mató por memoria. En `make status`, la API
+  (`/metrics`) y la UI (cada 5 s). Solo el momento actual: historial con Prometheus/Grafana si hace falta
+- [ ] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
+
 
 - `storage`: sin buckets iniciales; el backend del usuario los crea con su cliente S3. Agregar un parámetro `buckets`
   si se pide.
-- El estado del despliegue (con sus claves) es un archivo en `deployments/<nombre>/`: en la fase 2 pasa a la base del
-  plano de control, con las claves cifradas.
 - `reader`: además de leer desde el storage, aceptar el archivo directo en la petición (para quien no use S3).
 - `llm`: el autoescalador de SedaRAG (varias instancias según la carga) y modelos con acceso restringido (gemma con
   vllm necesita `TESELIA_HF_TOKEN`).

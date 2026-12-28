@@ -1,17 +1,34 @@
-# Teselia. Uso de la CLI: python3 -m teselia --help
+# Teselia. Uso de la CLI: teselia --help (tras make install; o python3 -m teselia --help)
+#   make status [user <u>]   tabla de contenedores: todos (y el gateway) o los de un usuario
+#   make clean [user <u>] [y] borra todo de un usuario (despliegues, datos y el usuario) o, sin user, todo Teselia
+#                            para empezar de cero (quedan imágenes y modelos); y = sin preguntar
+#   make test / make test-e2e [componente...]  tabla de resultados
 PY ?= python3
 
-.PHONY: install catalog test test-e2e
+.PHONY: install catalog test test-e2e status clean
 
+# Los argumentos después del comando (user ana, y, componentes del e2e) no son objetivos de make
+ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+# user <u> → --user <u> · y → --yes
+CLI_ARGS := $(patsubst y,--yes,$(subst user ,--user ,$(ARGS)))
+
+# Editable (-e): Teselia lee el catálogo y guarda su estado en esta carpeta; crea el comando teselia
 install:
-	$(PY) -m pip install -r requirements.txt
+	$(PY) -m pip install -e .
 
 catalog:
 	$(PY) -m teselia catalog
 
-# Núcleo (catálogo, dependencias, estado): sin Docker, en segundos
+# Núcleo (catálogo, dependencias, estado) y API (con Docker simulado): sin contenedores, en segundos
 test:
-	$(PY) -m unittest tests.test_core -v
+	$(PY) -m tests.runner --quiet tests.test_core tests.test_api
+
+status:
+	$(PY) -m teselia status $(CLI_ARGS)
+
+clean:
+	$(PY) -m teselia clean $(CLI_ARGS)
+	find . -name __pycache__ -prune -exec rm -r {} \;
 
 # make test-e2e [componente...]: levanta cada componente (con sus dependencias) en un despliegue temporal, lo prueba
 # con su ficha de conexión y lo borra. Sin componentes, todos (tests/test_e2e_<componente>.py). La primera vez:
@@ -24,12 +41,16 @@ test:
 #   rag_full: lo mismo con reranker y llm (llama.cpp): el más completo (~5 GB de descargas la primera vez)
 E2E_ALL := $(patsubst tests/test_e2e_%.py,%,$(wildcard tests/test_e2e_*.py))
 ifeq (test-e2e,$(firstword $(MAKECMDGOALS)))
-  E2E := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+  E2E := $(ARGS)
   $(foreach c,$(E2E),$(if $(filter $(c),$(E2E_ALL)),,$(error No hay prueba e2e de '$(c)' (hay: $(E2E_ALL)))))
-  # Los componentes son argumentos, no objetivos (PHONY: cache también es una carpeta)
-  .PHONY: $(E2E)
-  $(eval $(E2E):;@:)
 endif
 
+# La salida de compose se ve mientras corre; la tabla, al final
 test-e2e:
-	$(PY) -m unittest $(addprefix tests.test_e2e_,$(or $(E2E),$(E2E_ALL))) -v
+	$(PY) -m tests.runner $(addprefix tests.test_e2e_,$(or $(E2E),$(E2E_ALL)))
+
+# PHONY: cache también es una carpeta
+ifneq ($(ARGS),)
+.PHONY: $(ARGS)
+$(eval $(ARGS):;@:)
+endif

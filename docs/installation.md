@@ -1,0 +1,103 @@
+# Instalación
+
+## Requisitos
+
+| | Versión | Comprobar |
+|---|---|---|
+| Linux | — | |
+| Docker con Compose v2 | Compose ≥ 2.12 | `docker compose version` |
+| Python | ≥ 3.9 | `python3 --version` |
+| GPU NVIDIA (opcional) | driver con CUDA ≥ 12.4 | `nvidia-smi` |
+| NVIDIA Container Toolkit (solo con GPU) | — | `docker run --rm --gpus all ubuntu nvidia-smi` |
+
+Sin GPU, todo corre en CPU.
+
+Docker sin `sudo`: `sudo usermod -aG docker $USER` y volver a iniciar sesión.
+
+## Entorno de Python (recomendado)
+
+Elige uno; Teselia se instala dentro y el comando `teselia` queda en ese entorno.
+
+| Herramienta | Crear | Activar (cada terminal) |
+|---|---|---|
+| venv | `python3 -m venv .venv` | `source .venv/bin/activate` |
+| Anaconda / Miniconda | `conda create -n teselia python=3.12` | `conda activate teselia` |
+| pyenv | `pyenv install 3.12 && pyenv virtualenv 3.12 teselia` | `pyenv activate teselia` (o `pyenv local teselia` en la carpeta) |
+
+Sin entorno se instala en el Python del sistema (o del `base` de conda).
+
+## Pasos
+
+```bash
+git clone <url-del-repo> teselia && cd teselia
+# activar el entorno elegido
+cp .env.example .env          # todo tiene valor por defecto
+make install                  # dependencias + comando teselia (pip install -e .)
+make test                     # comprobación rápida (segundos, sin contenedores)
+teselia --help
+```
+
+`-e` (editable): Teselia usa el catálogo y guarda su estado en esta carpeta. No moverla después de instalar
+(si se mueve: `make install` otra vez).
+
+## Usar
+
+**UI y API**
+
+```bash
+teselia serve      # UI: http://127.0.0.1:8700 · API: http://127.0.0.1:8700/api/...
+cat state/api.key             # token de administrador
+teselia users add ana         # token de un usuario (solo ve sus despliegues); --admin: ve todo
+```
+
+**CLI**
+
+```bash
+teselia hardware                         # qué tiene esta máquina
+teselia catalog                          # componentes y opciones
+teselia plan demo rag llm                # qué levantaría y cuánta memoria (sin desplegar)
+teselia deploy demo rag llm              # despliega (agrega las dependencias)
+teselia outputs demo > connection.env    # URLs y claves para tu backend
+teselia destroy demo                     # baja (conserva los datos)
+teselia destroy demo --purge             # baja y borra los datos
+```
+
+Con make:
+
+```bash
+make status                   # tabla de contenedores (todos y el gateway)
+make status user ana          # solo los de ana
+make clean user ana           # borra los despliegues de ana, sus datos y el usuario (pregunta antes)
+make clean                    # borra todo Teselia y empieza de cero (quedan imágenes y modelos)
+```
+
+Sin `make install`, lo mismo con `python3 -m teselia ...`.
+
+Opciones: `--set componente.opción=valor` (p. ej. `--set llm.users=multi`).
+
+## Dónde queda cada cosa
+
+| Carpeta | Qué |
+|---|---|
+| `state/` | Base de estado, clave de cifrado y token. **No borrar ni compartir.** |
+| `deployments/` | Copia de los componentes de cada despliegue |
+| `cache/huggingface/` | Modelos descargados (compartidos entre despliegues) |
+| `gateway/` | Rutas del gateway, una por despliegue (las escribe Teselia) |
+| Volúmenes de Docker `teselia-<nombre>_*` | Datos de cada despliegue |
+
+## Pruebas completas (opcional)
+
+```bash
+make test-e2e cache           # uno, liviano (segundos)
+make test-e2e                 # todos: descarga imágenes y modelos (~20 GB la primera vez)
+```
+
+## Desinstalar
+
+```bash
+make clean                    # despliegues, datos, gateway y estado
+pip uninstall teselia
+rm -rf cache                  # modelos descargados
+```
+Con entorno propio, también se puede borrar el entorno (`conda env remove -n teselia`, `pyenv virtualenv-delete
+teselia` o `rm -rf .venv`).

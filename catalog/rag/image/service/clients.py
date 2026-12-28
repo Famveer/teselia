@@ -198,10 +198,12 @@ class StorageClient:
                                config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3}))
 
     def ensure_bucket(self) -> None:
+        """Lo crea si falta. Los procesos de la API arrancan a la vez: que ya exista (lo creó otro) no es error."""
         try:
-            self.s3.head_bucket(Bucket=self.bucket)
-        except ClientError:
             self.s3.create_bucket(Bucket=self.bucket)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") not in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
+                raise
 
     @staticmethod
     def key(collection: str, document_id: str, filename: str) -> str:

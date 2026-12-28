@@ -21,10 +21,37 @@ class Settings:
         # Rutas relativas a la raíz del repositorio
         self.catalog_dir = ROOT / get("TESELIA_CATALOG_DIR", "catalog")
         self.deployments_dir = ROOT / get("TESELIA_DEPLOYMENTS_DIR", "deployments")
+        # Base de estado (teselia.db) de la CLI y la API, y la clave de cifrado de las claves de los despliegues
+        # (vacía = se genera en <state_dir>/secret.key)
+        self.state_dir = ROOT / get("TESELIA_STATE_DIR", "state")
+        self.secret_key = get("TESELIA_SECRET_KEY", "")
+        # Límites por contenedor: RAM = estimada × factor (con un mínimo); CPU (núcleos, vacío = sin límite). Cada
+        # componente los cambia con sus opciones mem_limit y cpus
+        self.mem_limit_factor = float(get("TESELIA_MEM_LIMIT_FACTOR", "2"))
+        self.cpus_limit = get("TESELIA_CPUS_LIMIT", "")
+        # Monitoreo: aviso si un componente usa más de su estimación × (1 + margen), o su RAM pasa este % del límite
+        self.monitor_margin = float(get("TESELIA_MONITOR_MARGIN", "0.2"))
+        self.monitor_limit_pct = float(get("TESELIA_MONITOR_LIMIT_PCT", "90"))
+        # API y UI (python3 -m teselia serve): interfaz, puerto y token de administrador (vacío = se genera en
+        # <state_dir>/api.key)
+        self.api_bind = get("TESELIA_API_BIND", "127.0.0.1")
+        self.api_port = int(get("TESELIA_API_PORT", "8700"))
+        self.api_key = get("TESELIA_API_KEY", "")
         # Interfaz del host donde se publican los puertos (127.0.0.1 = solo esta máquina)
         self.bind = get("TESELIA_BIND", "127.0.0.1")
         # Host que va en la ficha de conexión
         self.public_host = get("TESELIA_PUBLIC_HOST", "localhost")
+        # Gateway (Traefik): una sola entrada para los componentes HTTP, por subdominio
+        # (<componente>.<despliegue>.<dominio>); off = la ficha da los puertos directos. HTTPS si hay certificado
+        # (TESELIA_GATEWAY_CERT y _KEY: archivos PEM, p. ej. uno comodín *.<dominio>)
+        self.gateway = get("TESELIA_GATEWAY", "on") != "off"
+        self.domain = get("TESELIA_DOMAIN", "localhost")
+        self.gateway_bind = get("TESELIA_GATEWAY_BIND", "127.0.0.1")
+        self.gateway_port = int(get("TESELIA_GATEWAY_PORT", "8780"))
+        self.gateway_cert = get("TESELIA_GATEWAY_CERT", "")
+        self.gateway_key = get("TESELIA_GATEWAY_KEY", "")
+        # Rutas del gateway (un archivo por despliegue; las lee Traefik). Una para toda la máquina
+        self.gateway_dir = ROOT / get("TESELIA_GATEWAY_DIR", "gateway")
         # Caché de modelos de Hugging Face, compartida por todos los despliegues (cada modelo se descarga una vez)
         self.hf_cache = ROOT / get("TESELIA_HF_CACHE", "cache/huggingface")
         # Token de Hugging Face: solo para modelos privados o con acceso restringido

@@ -6,6 +6,8 @@ description: Extrae el texto de PDF (con OCR para páginas escaneadas), Word, Po
 depends_on: [storage]
 ports:
   port: 8030
+# El puerto HTTP: pasa por el gateway ({url} en outputs)
+gateway: port
 params:
   workers: {default: 2, description: Documentos que se leen a la vez (un proceso cada uno; los demás esperan turno)}
   ocr_languages: {default: spa+por+eng, description: "Idiomas del OCR de Tesseract (instalados: spa, por, eng)"}
@@ -15,5 +17,5 @@ resources:
   cpu: {ram_gb: 1.5}
 secrets: [api_key]
 outputs:
-  READER_URL: "http://{host}:{port}"
+  READER_URL: "{url}"
   READER_API_KEY: "{api_key}"

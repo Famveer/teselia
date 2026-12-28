@@ -1,5 +1,6 @@
 """CLI de Teselia (python3 -m teselia ...).
 
+  serve                                           API y UI en http://TESELIA_API_BIND:TESELIA_API_PORT
   hardware                                        CPU, RAM, GPUs, driver y CUDA de esta máquina
   catalog                                         componentes disponibles y sus opciones
   models <componente>                             modelos elegibles, con su memoria y si entran aquí
@@ -8,11 +9,19 @@
   deploy <nombre> <componentes...> [--set c.o=v] [--build]
                                                   crea o actualiza un despliegue (agrega las dependencias);
                                                   --build reconstruye las imágenes propias
-  status <nombre>                                 estado de los contenedores
-  outputs <nombre>                                ficha de conexión (URLs y claves)
+  status [<nombre>] [--user <u>]                  tabla de contenedores (todos, los de un usuario o uno): estado,
+                                                  puertos y URL
+  outputs <nombre>                                ficha de conexión (URLs y claves; > connection.env para guardarla)
   destroy <nombre> [--purge]                      baja el despliegue; --purge borra también los datos y su carpeta
+  users [list | add <n> [--admin] | token <n> | remove <n>]
+                                                  usuarios de la API (add y token muestran el token una vez)
+  clean [--user <u>] [-y]                         borra todo de un usuario (despliegues, datos y el usuario) o, sin
+                                                  --user, todo Teselia para empezar de cero (pregunta antes)
+
+La CLI actúa como administrador: ve todos los despliegues y crea los suyos sin dueño.
 """
 import argparse
+import shutil
 import subprocess
 import sys
 
@@ -20,8 +29,11 @@ from teselia.budget import Budget
 from teselia.catalog import Catalog
 from teselia.config import Settings
 from teselia.deployment import Deployment
-from teselia.drivers.docker import DockerDriver
+from teselia.drivers.docker import GATEWAY, DockerDriver
 from teselia.hardware import Hardware
+from teselia.state import StateStore
+from teselia.monitor import Monitor
+from teselia.table import FAIL, ICON_COLOR, OK, RESET, STOP, WAIT, YELLOW, cut, print_table
 
 
 class CLI:
@@ -29,6 +41,11 @@ class CLI:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.catalog = Catalog(settings.catalog_dir)
+        self.store = StateStore(settings)
+
+    def serve(self, _args) -> None:
+        from teselia.api import serve  # FastAPI solo hace falta para la API
+        serve(self.settings)
 
     def hardware(self, _args) -> None:
         host = Hardware.detect()
@@ -90,14 +107,31 @@ class CLI:
                       f"(por defecto: {default})")
 
     def deployments(self, _args) -> None:
-        folder = self.settings.deployments_dir
-        for state in sorted(folder.glob("*/deployment.yaml")) if folder.is_dir() else []:
-            d = Deployment(state.parent.name, self.settings)
-            print(f"{d.name:20} {', '.join(d.components)}")
+        for d in self.store.list():
+            print(f"{d['name']:20} {d['owner'] or 'admin':12} {d['status']:11} {', '.join(d['components'])}"
+                  + (f"  ({d['message']})" if d["message"] else ""))
+
+    def users(self, args) -> None:
+        if args.action == "list":
+            for u in self.store.users():
+                print(f"{u['name']:20} {'admin' if u['admin'] else 'usuario':8} {u['deployments']} despliegue(s)")
+            return
+        if not args.name:
+            raise ValueError(f"users {args.action} necesita el nombre del usuario")
+        try:
+            if args.action == "remove":
+                self.store.delete_user(args.name)
+                print(f"Usuario {args.name} borrado")
+                return
+            token = (self.store.add_user(args.name, args.admin) if args.action == "add"
+                     else self.store.new_token(args.name))
+        except LookupError as e:
+            raise ValueError(str(e)) from None
+        print(f"Token de {args.name} (guárdalo: no se vuelve a mostrar):\n{token}")
 
     def plan(self, args) -> Deployment:
         """Planea sin guardar ni levantar: qué corre dónde, con qué imagen y modelo, y la memoria (aprox.)."""
-        deployment = Deployment(args.name, self.settings)
+        deployment = Deployment(args.name, self.settings, self.store)
         sets = dict(self._split(s) for s in args.set)
         components = self.catalog.resolve(args.components)
         extra = [c.name for c in components if c.name not in args.components]
@@ -106,17 +140,17 @@ class CLI:
         deployment.plan(components, sets)
         for note in deployment.notes:
             print(f"· {note}")
-        rows, warnings = Budget(self.catalog, Hardware.detect()).report(deployment.components)
-        for name, where, est in rows:
-            state = deployment.components.get(name, {})
-            runtime, params = state.get("runtime", {}), state.get("params", {})
-            variant = runtime.get("variant")
-            details = [where, variant and self.catalog.get(name).variant["options"][variant].get("title", variant),
-                       runtime.get("image"), params.get("model") and f"modelo {params['model']}"]
+        rows, warnings = Budget(self.catalog, Hardware.detect()).describe(deployment.components)
+        for row in rows:
+            est = row["memory"]
+            limit = " · ".join(x for x in (row["mem_limit_gb"] and f"{row['mem_limit_gb']:.1f} GB",
+                                           row["cpus"] and f"{row['cpus']:g} CPU") if x)
+            details = [row["where"], limit and f"límite {limit}", row["variant"], row["image"],
+                       row["model"] and f"modelo {row['model']}"]
             memory = ("memoria ?" if est is None else
                       " + ".join(f"{est[k]:.1f} GB {label}" for k, label in (("vram_gb", "VRAM"), ("ram_gb", "RAM"))
                                  if est[k]) or "-")
-            print(f"  {name:12} ~{memory:28} {' · '.join(d for d in details if d)}")
+            print(f"  {row['name']:12} ~{memory:28} {' · '.join(d for d in details if d)}")
         for warning in warnings:
             print(f"⚠ {warning}")
         return deployment
@@ -124,12 +158,122 @@ class CLI:
     def deploy(self, args) -> None:
         deployment = self.plan(args)
         deployment.save(self.catalog)
-        DockerDriver().deploy(deployment, build=args.build)
-        print(f"✔ Listo. Ficha de conexión ({deployment.dir / 'connection.env'}):")
+        self.store.set_status(args.name, "deploying")
+        try:
+            DockerDriver().deploy(deployment, build=args.build)
+        except BaseException as e:
+            self.store.set_status(args.name, "error", f"{type(e).__name__}: {e}"[:500])
+            raise
+        self.store.set_status(args.name, "running")
+        print(f"✔ Listo. Ficha de conexión (teselia outputs {args.name} > connection.env para guardarla):")
         self._print_outputs(deployment)
 
     def status(self, args) -> None:
-        DockerDriver().status(self._existing(args.name))
+        """Tabla de los contenedores: el gateway y los despliegues (todos, los de un usuario o uno), con su estado, uso
+        (CPU, RAM/límite, VRAM, reinicios), puertos y URL, y los avisos del monitoreo. Sin nombre ni usuario también
+        lista los proyectos teselia-* que no están en el estado."""
+        listed = [d for d in self.store.list(owner=args.user) if not args.name or d["name"] == args.name]
+        if args.name and not listed:
+            raise ValueError(f"No existe el despliegue {args.name}" + (f" de {args.user}" if args.user else ""))
+        driver, everything = DockerDriver(), not args.name and not args.user
+        projects, metrics, monitor = driver.projects(), driver.metrics(), Monitor(self.catalog, self.settings)
+        groups = [("gateway", "—", "", "", projects.pop(GATEWAY, []), None)] if everything else []
+        for d in listed:
+            groups.append((d["name"], d["owner"] or "admin", d["status"], d["message"], projects.pop(f"teselia-{d['name']}", []),
+                           Deployment(d["name"], self.settings, self.store)))
+        if everything:  # sin registro: p. ej. restos de un e2e cortado (make clean los borra)
+            groups += [(p[len("teselia-"):], "(sin registro)", "", "", c, None) for p, c in sorted(projects.items())]
+        rows, colors, count, warnings = [], [], {}, []
+        for name, owner, status, message, containers, deployment in groups:
+            rows.append(None) if rows else None
+            if deployment:
+                warnings += [f"{name} · {w}" for w in monitor.usage(deployment, metrics)["warnings"]]
+            if not containers:
+                icon, text = {"stopped": (STOP, "detenido (datos conservados)"), "deploying": (WAIT, "desplegando"),
+                              "error": (FAIL, f"error: {cut(message, 60)}")}.get(status, (FAIL, "no levantado"))
+                containers = [{"service": "—", "ports": "", "icon": icon, "text": text}]
+            for c in sorted(containers, key=lambda c: c["service"]):
+                icon, text = (c["icon"], c["text"]) if "icon" in c else self._state(c)
+                count[icon] = count.get(icon, 0) + 1
+                ports = ", ".join(p for p in c["ports"].split(", ") if "→" in p) or "—"
+                # URL solo si el gateway tiene su ruta (un despliegue anterior al gateway no la tiene: deploy otra vez)
+                routed = deployment and (self.settings.gateway_dir / f"{name}.yaml").is_file()
+                component = routed and c["service"] in deployment.components and self.catalog.get(c["service"])
+                url = (deployment.url(component) if component and component.gateway else
+                       f"http://{self.settings.gateway_bind}:{self.settings.gateway_port}" if name == "gateway" else "—")
+                rows.append([name, owner, c["service"], icon, text,
+                             *self._usage(metrics.get((f"teselia-{name}", c["service"]))), ports, url])
+                colors.append({3: ICON_COLOR[icon], 4: ICON_COLOR[icon]})
+        if not rows:
+            print("No hay despliegues" + (f" de {args.user}" if args.user else ""))
+            return
+        print_table(["DESPLIEGUE", "USUARIO", "SERVICIO", "", "ESTADO", "CPU", "RAM", "VRAM", "REINICIOS", "PUERTOS",
+                     "URL"], rows, colors)
+        labels = ((OK, "correctos"), (FAIL, "con problemas"), (WAIT, "iniciando"), (STOP, "detenidos"))
+        print("\n" + "   ".join(f"{ICON_COLOR[i]}{i} {count.get(i, 0)} {t}{RESET}" for i, t in labels
+                                if count.get(i) or i in (OK, FAIL)))
+        for warning in warnings:
+            print(f"{YELLOW}⚠ {warning}{RESET}")
+
+    @staticmethod
+    def _usage(m) -> list:
+        """CPU, RAM (usada/límite), VRAM y reinicios de un contenedor, para la tabla ("—" si no corre)."""
+        if not m or m["cpu"] is None:
+            return ["—", "—", "—", str(m["restarts"]) + (" (OOM)" if m["oom"] else "") if m else "—"]
+        size = lambda gb: f"{gb * 1024:.0f} MB" if gb < 1 else f"{gb:.1f} GB"
+        ram = size(m["ram_gb"]) + (f" / {size(m['limit_gb'])}" if m["limit_gb"] else "")
+        return [f"{m['cpu']:.0f}%", ram, size(m["vram_gb"]) if m["vram_gb"] else "—",
+                str(m["restarts"]) + (" (OOM)" if m["oom"] else "")]
+
+    @staticmethod
+    def _state(c: dict):
+        """(icono, texto) según el estado y la salud del contenedor."""
+        if c["state"] == "running":
+            if "(unhealthy)" in c["status"]:
+                return FAIL, "en marcha (unhealthy)"
+            if "health: starting" in c["status"]:
+                return WAIT, "iniciando"
+            return OK, "en marcha" + (" (healthy)" if "(healthy)" in c["status"] else "")
+        if c["state"] == "restarting":
+            return FAIL, "reiniciándose (¿pasó su límite de RAM?)"
+        if c["state"] == "exited":
+            return (OK, "completado (exit 0)") if "Exited (0)" in c["status"] else (FAIL, c["status"].lower())
+        return FAIL, c["state"]
+
+    def clean(self, args) -> None:
+        """Con --user: borra los despliegues del usuario con sus datos, y el usuario. Sin él: todo (contenedores,
+        volúmenes y redes teselia-*, el gateway, el estado, los usuarios y las carpetas) para empezar de cero. Quedan
+        las imágenes y los modelos descargados (TESELIA_HF_CACHE)."""
+        s = self.settings
+        if args.user:
+            listed = self.store.list(owner=args.user)
+            if not listed and args.user not in {u["name"] for u in self.store.users()}:
+                raise ValueError(f"No existe el usuario {args.user}")
+            what = (f"el usuario {args.user} y sus {len(listed)} despliegue(s) con sus datos"
+                    + (f" ({', '.join(d['name'] for d in listed)})" if listed else ""))
+        else:
+            what = (f"TODO: despliegues con sus datos, gateway, usuarios y tokens, y las carpetas {s.state_dir.name}/, "
+                    f"{s.deployments_dir.name}/ y {s.gateway_dir.name}/ (quedan las imágenes y los modelos)")
+        if not args.yes and input(f"Se borrará {what}. ¿Seguro? [s/N] ").strip().lower() not in ("s", "si", "sí", "y"):
+            print("Cancelado")
+            return
+        driver = DockerDriver()
+        if not args.user:
+            driver.purge()
+            for folder in (s.state_dir, s.deployments_dir, s.gateway_dir):
+                shutil.rmtree(folder, ignore_errors=True)
+            print("✔ Todo borrado: Teselia empieza de cero (el token de admin y los usuarios se crean de nuevo)")
+            return
+        for d in listed:
+            deployment = Deployment(d["name"], s, self.store)
+            driver.destroy(deployment, purge=True)
+            deployment.delete()
+            print(f"✔ {d['name']}: borrado con sus datos")
+        try:
+            self.store.delete_user(args.user)
+        except LookupError:
+            pass  # despliegues con dueño que ya no está como usuario
+        print(f"✔ Usuario {args.user} borrado")
 
     def outputs(self, args) -> None:
         self._print_outputs(self._existing(args.name))
@@ -139,11 +283,13 @@ class CLI:
         DockerDriver().destroy(deployment, purge=args.purge)
         if args.purge:
             deployment.delete()
+        else:
+            self.store.set_status(args.name, "stopped")
         print(f"✔ {args.name}: " + ("borrado con sus datos" if args.purge else
                                      "detenido (datos conservados; --purge para borrarlos)"))
 
     def _existing(self, name: str) -> Deployment:
-        deployment = Deployment(name, self.settings)
+        deployment = Deployment(name, self.settings, self.store)
         if not deployment.exists():
             raise ValueError(f"No existe el despliegue {name}")
         return deployment
@@ -163,6 +309,7 @@ class CLI:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="teselia", description="Infraestructura de IA a demanda")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("serve", help="API y UI")
     sub.add_parser("hardware", help="CPU, RAM, GPUs, driver y CUDA")
     sub.add_parser("catalog", help="componentes disponibles")
     sub.add_parser("models", help="modelos elegibles de un componente").add_argument("component")
@@ -173,17 +320,26 @@ def main(argv=None) -> int:
         p.add_argument("components", nargs="+")
         p.add_argument("--set", action="append", default=[], metavar="COMPONENTE.OPCION=VALOR")
     p.add_argument("--build", action="store_true", help="reconstruye las imágenes propias (tras cambiar su código)")
-    for command in ("status", "outputs"):
-        sub.add_parser(command).add_argument("name")
+    sub.add_parser("outputs").add_argument("name")
+    p = sub.add_parser("status", help="tabla de contenedores: todos, los de un usuario o un despliegue")
+    p.add_argument("name", nargs="?")
+    p.add_argument("--user", help="solo los despliegues de este usuario")
+    p = sub.add_parser("clean", help="borra todo de un usuario (--user) o todo Teselia, para empezar de cero")
+    p.add_argument("--user")
+    p.add_argument("-y", "--yes", action="store_true", help="sin preguntar")
     p = sub.add_parser("destroy", help="baja un despliegue")
     p.add_argument("name")
     p.add_argument("--purge", action="store_true", help="borra también los datos y la carpeta del despliegue")
+    p = sub.add_parser("users", help="usuarios de la API")
+    p.add_argument("action", nargs="?", default="list", choices=["list", "add", "token", "remove"])
+    p.add_argument("name", nargs="?")
+    p.add_argument("--admin", action="store_true", help="con add: ve y maneja todos los despliegues y los usuarios")
     args = parser.parse_args(argv)
 
     cli = CLI(Settings())
-    handlers = {"hardware": cli.hardware, "catalog": cli.catalog_list, "models": cli.models, "list": cli.deployments,
+    handlers = {"serve": cli.serve, "hardware": cli.hardware, "catalog": cli.catalog_list, "models": cli.models, "list": cli.deployments,
                 "plan": cli.plan, "deploy": cli.deploy, "status": cli.status, "outputs": cli.outputs,
-                "destroy": cli.destroy}
+                "destroy": cli.destroy, "users": cli.users, "clean": cli.clean}
     try:
         handlers[args.command](args)
     except ValueError as e:

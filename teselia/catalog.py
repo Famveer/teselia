@@ -27,6 +27,9 @@ class Component:
     depends_on: List[str] = field(default_factory=list)
     optional_depends_on: List[str] = field(default_factory=list)
     ports: Dict[str, int] = field(default_factory=dict)        # nombre: puerto del contenedor
+    # Puerto (de ports) que habla HTTP: pasa por el gateway; su URL va en outputs como {url}. El servicio del compose
+    # se llama como el componente
+    gateway: str = ""
     params: Dict[str, dict] = field(default_factory=dict)      # nombre: {default, description, choices}
     secrets: List[str] = field(default_factory=list)
     outputs: Dict[str, str] = field(default_factory=dict)      # variable: plantilla ({host}, {port}, {password}...)
@@ -50,6 +53,8 @@ class Component:
         if not (folder / "compose.yaml").is_file():
             raise ValueError(f"{folder}: falta compose.yaml")
         c = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
+        if c.gateway and c.gateway not in c.ports:
+            raise ValueError(f"{folder}/component.yaml: gateway {c.gateway!r} no está en ports")
         options = list(c.variant.get("options", {}))
         profiles = [c.profile(o) for o in options] or [c.profile()]
         devices = set().union(*(p["device"].get("images", {}) for p in profiles))
@@ -72,7 +77,11 @@ class Component:
         if c.variant:
             added[c.variant["param"]] = {"default": c.variant.get("default", options[0]), "choices": options,
                                          "description": c.variant.get("description", "")}
-        c.params = {**added, **c.params}
+        limits = {"mem_limit": {"default": "auto", "description": "Límite de RAM por contenedor en GB (auto = estimada "
+                                                                 "× TESELIA_MEM_LIMIT_FACTOR; 0 = sin límite)"},
+                  "cpus": {"default": "auto", "description": "Límite de CPU por contenedor en núcleos (auto = "
+                                                             "TESELIA_CPUS_LIMIT; 0 = sin límite)"}}
+        c.params = {**added, **c.params, **limits}
         return c
 
 

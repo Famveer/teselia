@@ -8,6 +8,8 @@ depends_on: [vectors, cache, storage, reader, embeddings]
 optional_depends_on: [reranker, llm]
 ports:
   port: 8100
+# El puerto HTTP: pasa por el gateway ({url} en outputs)
+gateway: port
 params:
   language: {default: es, choices: [es, en, pt], description: "Idioma de los prompts, las respuestas fijas y la búsqueda por palabras"}
   workers: {default: 2, description: Procesos de la API}
@@ -24,7 +26,7 @@ resources:
   cpu: {ram_gb: 1.2}
 secrets: [api_key, webhook_secret]
 outputs:
-  RAG_URL: "http://{host}:{port}"
+  RAG_URL: "{url}"
   RAG_API_KEY: "{api_key}"
   # Firma de los avisos: X-Teselia-Signature = sha256=<HMAC-SHA256 del cuerpo con esta clave>
   RAG_WEBHOOK_SECRET: "{webhook_secret}"

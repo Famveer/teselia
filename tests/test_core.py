@@ -5,11 +5,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 from teselia.budget import Budget
 from teselia.catalog import Catalog
 from teselia.config import Settings
 from teselia.deployment import Deployment
 from teselia.hardware import GPU, Hardware, Host
+from teselia.monitor import Monitor
 
 
 def host(cuda=None, vram_free=23.0):
@@ -33,6 +36,10 @@ class CoreTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.settings = Settings()
         self.settings.deployments_dir = self.tmp / "deployments"
+        self.settings.state_dir = self.tmp / "state"
+        self.settings.gateway_dir = self.tmp / "gateway"
+        self.settings.gateway, self.settings.gateway_cert, self.settings.domain = True, "", "localhost"
+        self.settings.gateway_port = 8780
         self.catalog = Catalog(self.settings.catalog_dir)
 
     def tearDown(self):
@@ -79,6 +86,10 @@ class CoreTest(unittest.TestCase):
         # Al quitar un componente sale del estado
         again.plan(self.catalog.resolve(["cache"]), {})
         self.assertEqual(list(again.components), ["cache"])
+        # En la base, las claves van cifradas
+        raw = b"".join(f.read_bytes() for f in self.settings.state_dir.iterdir())
+        self.assertNotIn(first["cache"]["secrets"]["password"].encode(), raw)
+        self.assertEqual((self.settings.state_dir / "teselia.db").stat().st_mode & 0o777, 0o600)
 
     def test_04_env_outputs_and_files(self):
         d = Deployment("demo", self.settings)
@@ -92,7 +103,12 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(d.outputs(self.catalog)["CACHE_URL"],
                          f"redis://:{state['secrets']['password']}@localhost:{state['ports']['port']}/0")
         self.assertTrue((d.dir / "components" / "cache" / "compose.yaml").is_file())
-        self.assertEqual((d.dir / ".env").stat().st_mode & 0o777, 0o600)
+        # El .env de compose existe solo mientras se usa
+        with d.env_file() as path:
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertIn(f"CACHE_PASSWORD={state['secrets']['password']}\n", path.read_text())
+        self.assertFalse(path.exists())
+        self.assertEqual(sorted(f.name for f in d.dir.iterdir()), ["components", "compose.limits.yaml"])
 
     def test_05_invalid_input(self):
         with self.assertRaisesRegex(ValueError, "no válido"):
@@ -110,7 +126,9 @@ class CoreTest(unittest.TestCase):
             d = Deployment("demo", self.settings)
             with mock.patch("teselia.deployment.Hardware.gpus", return_value=gpus):
                 d.plan(self.catalog.resolve(["embeddings"]), {f"embeddings.{k}": v for k, v in sets.items()})
-            return d, d.components["embeddings"]["runtime"]
+            runtime = d.components["embeddings"]["runtime"]
+            # Sin los límites (test_11)
+            return d, {k: v for k, v in runtime.items() if k not in ("mem_limit_gb", "cpus")}
 
         # Sin GPU: auto → CPU sin aviso
         d, rt = runtime({})
@@ -120,7 +138,7 @@ class CoreTest(unittest.TestCase):
         d, rt = runtime({"0": "86"})
         self.assertEqual(rt, {"device": "gpu", "image": images["gpu"]["86"]})
         d.save(self.catalog)
-        self.assertTrue(d.compose_files()[-1].endswith("embeddings/compose.gpu.yaml"))
+        self.assertTrue(d.compose_files()[-2].endswith("embeddings/compose.gpu.yaml"))
         self.assertEqual(d.env()["EMBEDDINGS_IMAGE"], images["gpu"]["86"])
         # device=cpu con GPU: CPU
         self.assertEqual(runtime({"0": "86"}, device="cpu")[1]["device"], "cpu")
@@ -182,7 +200,7 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(llm["runtime"]["vram_fraction"], f"{est / 24 + 0.03:.2f}")
         d.save(self.catalog)
         self.assertEqual([f.rsplit("/", 1)[1] for f in d.compose_files()],
-                         ["compose.yaml", "compose.multi.yaml", "compose.gpu.yaml"])
+                         ["compose.yaml", "compose.multi.yaml", "compose.gpu.yaml", "compose.limits.yaml"])
         self.assertEqual(d.env()["LLM_VRAM_FRACTION"], llm["runtime"]["vram_fraction"])
         # Volver a single en el mismo despliegue: el modelo de vllm no sirve, vuelve el de llama.cpp
         _, llm = self.plan_llm(host("12.4"), d, users="single")
@@ -212,6 +230,75 @@ class CoreTest(unittest.TestCase):
         with mock.patch.object(Hardware, "detect", return_value=machine):
             d.plan(self.catalog.resolve(["embeddings"]), {"embeddings.model": "otro/modelo"})
         self.assertIn("memoria desconocida", Budget(self.catalog, machine).report(d.components)[1][0])
+
+    def test_11_limits(self):
+        d = Deployment("demo", self.settings)
+        with mock.patch.object(Hardware, "detect", return_value=host("12.4")):
+            d.plan(self.catalog.resolve(["cache", "llm", "vectors"]), {"vectors.mem_limit": "0", "vectors.cpus": "2"})
+        runtime = {name: state["runtime"] for name, state in d.components.items()}
+        # cache: 0,3 GB estimados × 2; llm en GPU: el mínimo de 4 GB (0,5 estimados × 2 es poco para cargar)
+        self.assertEqual((runtime["cache"]["mem_limit_gb"], runtime["cache"]["cpus"]), (0.6, None))
+        self.assertEqual(runtime["llm"]["mem_limit_gb"], 4.0)
+        self.assertEqual((runtime["vectors"]["mem_limit_gb"], runtime["vectors"]["cpus"]), (None, 2.0))
+        d.save(self.catalog)
+        self.assertEqual(d.limits()["services"]["cache"], {"mem_limit": "614m"})
+        self.assertEqual(d.limits()["services"]["vectors"], {"cpus": 2.0})
+        self.assertEqual(d.compose_files()[-1], str(d.dir / "compose.limits.yaml"))
+        with self.assertRaisesRegex(ValueError, "cache.mem_limit=mucho no válido"):
+            d.plan(self.catalog.resolve(["cache"]), {"cache.mem_limit": "mucho"})
+
+    def test_12_gateway(self):
+        d = Deployment("demo", self.settings)
+        with mock.patch.object(Hardware, "detect", return_value=host()):
+            d.plan(self.catalog.resolve(["llm", "cache"]), {})
+        d.save(self.catalog)
+        outputs = d.outputs(self.catalog)
+        # HTTP por el gateway (subdominio); cache (no HTTP) con su puerto
+        self.assertEqual(outputs["LLM_URL"], "http://llm.demo.localhost:8780/v1")
+        self.assertIn(f"@localhost:{d.components['cache']['ports']['port']}/", outputs["CACHE_URL"])
+        routes = yaml.safe_load((self.tmp / "gateway" / "demo.yaml").read_text())["http"]
+        self.assertEqual(routes["routers"]["demo-llm"]["rule"], "Host(`llm.demo.localhost`)")
+        self.assertEqual(routes["services"]["demo-llm"]["loadBalancer"]["servers"][0]["url"],
+                         "http://teselia-demo-llm-1:8000")
+        self.assertEqual(list(routes["routers"]), ["demo-llm"])
+        # Con certificado: HTTPS (y sin el puerto si es el 443)
+        self.settings.gateway_cert, self.settings.gateway_port = "cert.pem", 443
+        self.assertEqual(d.outputs(self.catalog)["LLM_URL"], "https://llm.demo.localhost/v1")
+        self.assertEqual(d.routes(self.catalog)["http"]["routers"]["demo-llm"]["tls"], {})
+        # Sin gateway: el puerto directo y sin archivo de rutas
+        self.settings.gateway = False
+        d.save(self.catalog)
+        self.assertEqual(d.outputs(self.catalog)["LLM_URL"], f"http://localhost:{d.components['llm']['ports']['port']}/v1")
+        self.assertFalse((self.tmp / "gateway" / "demo.yaml").exists())
+        self.settings.gateway = True
+        d.save(self.catalog)
+        d.delete()
+        self.assertFalse((self.tmp / "gateway" / "demo.yaml").exists())
+
+    def test_13_monitor(self):
+        """Avisos del monitoreo: muerto por memoria, cerca del límite, sobre la estimación (suma de los servicios)."""
+        d = Deployment("demo", self.settings)
+        with mock.patch.object(Hardware, "detect", return_value=host("12.4")):
+            d.plan(self.catalog.resolve(["llm", "cache"]), {})
+        d.save(self.catalog)
+        self.assertEqual(d.services(), {"llm": "llm", "cache": "cache"})
+        vram = Budget.estimate(self.catalog.get("llm"), d.components["llm"])["vram_gb"]
+        metric = lambda **kw: {"state": "running", "health": "healthy", "cpu": 5.0, "ram_gb": 0.1, "limit_gb": 4.0,
+                               "vram_gb": 0.0, "restarts": 0, "oom": False, **kw}
+        monitor = Monitor(self.catalog, self.settings)
+        report = monitor.usage(d, {("teselia-demo", "llm"): metric(vram_gb=vram * 1.1),
+                                   ("teselia-demo", "cache"): metric()})
+        self.assertEqual(report["warnings"], [])     # dentro del margen (20 %)
+        rows = {r["service"]: r for r in report["services"]}
+        self.assertEqual(rows["llm"]["estimate"]["vram_gb"], vram)
+        report = monitor.usage(d, {("teselia-demo", "llm"): metric(vram_gb=vram * 2),
+                                   ("teselia-demo", "cache"): metric(ram_gb=3.8, restarts=2, oom=True)})
+        texts = " | ".join(report["warnings"])
+        for text in ("cache: Docker lo mató", "cache: RAM al 95%", f"llm: usa {vram * 2:.1f} GB de VRAM"):
+            self.assertIn(text, texts)
+        # Sin contenedores (detenido): filas vacías, sin avisos
+        report = monitor.usage(d, {})
+        self.assertEqual(({r["state"] for r in report["services"]}, report["warnings"]), ({None}, []))
 
 
 if __name__ == "__main__":

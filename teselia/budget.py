@@ -51,3 +51,19 @@ class Budget:
             warnings.append(f"RAM: se necesitan ~{ram:.1f} GB y hay {self.host.ram_free_gb:.1f} GB libres")
         rows.append(("total", "", {"vram_gb": round(sum(vram.values()), 1), "ram_gb": round(ram, 1)}))
         return rows, warnings
+
+    def describe(self, components: Dict[str, dict]) -> Tuple[List[dict], List[str]]:
+        """report() con los detalles de cada componente (para la CLI y la API): dónde corre, opción de la variante,
+        imagen, modelo y memoria."""
+        rows, warnings = self.report(components)
+        described = []
+        for name, where, est in rows:
+            state = components.get(name, {})
+            runtime, params = state.get("runtime", {}), state.get("params", {})
+            variant = runtime.get("variant")
+            described.append({
+                "name": name, "where": where, "memory": est, "image": runtime.get("image"),
+                "variant": variant and self.catalog.get(name).variant["options"][variant].get("title", variant),
+                "model": params.get("model"), "mem_limit_gb": runtime.get("mem_limit_gb"),
+                "cpus": runtime.get("cpus")})
+        return described, warnings

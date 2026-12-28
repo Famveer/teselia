@@ -5,13 +5,15 @@ description: Modelo de lenguaje con API compatible con OpenAI (POST /v1/chat/com
 depends_on: []
 ports:
   port: 8000
+# El puerto HTTP: pasa por el gateway ({url} en outputs)
+gateway: port
 params:
   model: {default: "", description: "Modelo (teselia models llm); por defecto, según el motor y el dispositivo"}
   context: {default: 8192, description: Contexto máximo por petición (tokens)}
   slots: {default: 2, description: Peticiones atendidas a la vez (cada una con su contexto)}
 secrets: [api_key]
 outputs:
-  LLM_URL: "http://{host}:{port}/v1"
+  LLM_URL: "{url}/v1"
   LLM_API_KEY: "{api_key}"
   LLM_MODEL: "{model}"
 

@@ -1,6 +1,11 @@
 .env
-# Estado de los despliegues: lleva las claves generadas
+# Despliegues (copia de los componentes) y base de estado (claves cifradas y su clave)
 deployments/
+state/
 __pycache__/
 # Caché de modelos (TESELIA_HF_CACHE)
 cache/
+# make install (pip install -e .)
+*.egg-info/
+# Rutas del gateway (las escribe Teselia)
+gateway/
