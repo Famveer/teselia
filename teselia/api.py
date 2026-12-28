@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterator, List
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -50,8 +50,11 @@ from teselia.monitor import Monitor
 from teselia.state import StateStore
 
 BUSY = ("deploying", "destroying")
-# UI (sin build): la sirve la API en / (pide el token y lo usa en cada llamada)
+# UI (React, código en ui/ del repositorio): construida en teselia/ui/ (make ui; el paquete de PyPI ya la trae). La
+# sirve la API en / (pide el token y lo usa en cada llamada)
 UI_DIR = Path(__file__).resolve().parent / "ui"
+NO_UI = ("<!DOCTYPE html><title>Teselia</title><p>UI not built: <code>make ui</code> (needs Node). The API and the "
+         "CLI work without it.</p>")
 
 
 class PlanRequest(BaseModel):
@@ -110,7 +113,10 @@ class ControlPlane:
         for path, handler, method, code in routes:
             app.add_api_route(path, handler, methods=[method], dependencies=auth, status_code=code)
         app.add_exception_handler(ValueError, self.invalid)
-        app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+        if (UI_DIR / "index.html").is_file():
+            app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+        else:
+            app.add_api_route("/", lambda: HTMLResponse(NO_UI), methods=["GET"], include_in_schema=False)
         return app
 
     def require_token(self, request: Request,

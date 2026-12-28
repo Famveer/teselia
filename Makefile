@@ -3,9 +3,10 @@
 #   make clean [user <u>] [y] borra todo de un usuario (despliegues, datos y el usuario) o, sin user, todo Teselia
 #                            para empezar de cero (quedan imágenes y modelos); y = sin preguntar
 #   make test / make test-e2e [componente...]  tabla de resultados
+#   make ui / make ui-dev     construye la UI (React) / la abre con recarga en vivo mientras se edita (necesita Node)
 PY ?= python3
 
-.PHONY: install dist catalog test test-e2e status clean
+.PHONY: install ui ui-dev dist catalog test test-e2e status clean
 
 # Los argumentos después del comando (user ana, y, componentes del e2e) no son objetivos de make
 ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
@@ -15,9 +16,19 @@ CLI_ARGS := $(patsubst y,--yes,$(subst user ,--user ,$(ARGS)))
 # Editable (-e) y con lo de las pruebas (httpx): crea el comando teselia, que usa esta carpeta como TESELIA_HOME
 install:
 	$(PY) -m pip install -e '.[dev]'
+	@if command -v npm >/dev/null; then $(MAKE) ui; else echo "⚠ Sin Node (npm): la UI no se construye (make ui); la API y la CLI funcionan igual"; fi
 
-# Paquete para pip (dist/*.whl): para revisar qué lleva; la versión publicada la arma GitHub (publish.yml)
-dist:
+# UI (React + Mantine, código en ui/): make ui la construye en teselia/ui/ (la sirve teselia serve); make ui-dev la abre
+# en http://localhost:5173 con recarga en vivo mientras se edita (con teselia serve corriendo, para la API)
+ui:
+	cd ui && npm install --no-fund --no-audit && npm run build
+
+ui-dev:
+	cd ui && npm install --no-fund --no-audit && npm run dev
+
+# Paquete para pip (dist/*.whl), con la UI construida: para revisar qué lleva; la versión publicada la arma GitHub
+# (publish.yml)
+dist: ui
 	find . -name __pycache__ -prune -exec rm -r {} \;
 	rm -rf dist build
 	$(PY) -m pip wheel --no-deps -w dist .

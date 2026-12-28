@@ -13,3 +13,5 @@ __pycache__/
 /site/
 # Rutas del gateway (las escribe Teselia; / para no ignorar teselia/gateway/)
 /gateway/
+# UI construida (make ui; la Action de publicar la construye para el paquete)
+/teselia/ui/

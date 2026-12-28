@@ -33,7 +33,7 @@ include = ["teselia", "teselia.drivers"]
 
 # El catálogo (fichas, compose y el código de las imágenes propias), la UI y el gateway van dentro del paquete
 [tool.setuptools.package-data]
-teselia = ["components/**/*", "ui/*", "gateway/*"]
+teselia = ["components/**/*", "ui/**/*", "gateway/*"]
 
 [tool.setuptools.exclude-package-data]
 teselia = ["**/__pycache__/*", "**/*.pyc"]

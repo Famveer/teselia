@@ -65,7 +65,10 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] UI en HTML y JavaScript simple (servida por la API): hardware, casillas con dependencias, opciones, memoria en
   vivo, progreso, ficha de conexión y lista de despliegues
 - [x] Probar: `make test` y desplegar `cache` desde la UI
-- [ ] Después: UI más cuidada con React y un paso de build (Vite), sobre la misma API
+- [x] UI con React + Mantine + Vite (código en `ui/`, construida en `teselia/ui/`; `make ui`, `make ui-dev`; la Action
+  la construye para el paquete), en inglés, español y portugués, con modo oscuro
+- [ ] Probar: `make ui` (crea `ui/package-lock.json`: subirlo, la Action usa `npm ci`), `teselia serve` y la UI
+- [ ] CLI, errores de la API y textos del catálogo en inglés, español y portugués
 
 ## Fase 3
 

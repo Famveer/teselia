@@ -47,6 +47,10 @@ make test                     # quick check (seconds, no containers)
 teselia --help
 ```
 
+The UI (React, in `ui/`) needs Node ≥ 20.19 to build: `make install` builds it if `npm` is
+there (otherwise the API and the CLI work the same). Editing the UI: `make ui-dev` (http://localhost:5173, live reload,
+with `teselia serve` running) and `make ui` when done.
+
 `-e` (editable): Teselia uses the catalog and keeps its state in this folder. Do not move it after installing
 (if moved: `make install` again).
 

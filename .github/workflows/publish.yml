@@ -58,6 +58,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: UI (React) dentro del paquete
+        run: cd ui && npm ci && npm run build
       - name: Paquete (wheel y sdist)
         run: pip install build && python -m build
       - uses: pypa/gh-action-pypi-publish@release/v1
