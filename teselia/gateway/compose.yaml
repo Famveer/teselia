@@ -1,0 +1,26 @@
+# Gateway de Teselia (proyecto teselia-gateway, uno por máquina): Traefik con las rutas de <TESELIA_GATEWAY_DIR>
+# (un archivo por despliegue, las escribe Teselia). Lo levanta DockerDriver antes de cada despliegue y lo conecta a
+# la red de cada despliegue. Sin socket de Docker: solo lee las rutas.
+services:
+  gateway:
+    image: traefik:v3.3.5
+    container_name: teselia-gateway
+    restart: unless-stopped
+    command:
+      - --entrypoints.web.address=:8000
+      - --providers.file.directory=/routes
+      - --providers.file.watch=true
+      # Sin conexiones keep-alive a los contenedores: al recrear un despliegue con el mismo nombre, Traefik reusaba
+      # la conexión al contenedor viejo y la primera petición se colgaba. ponytail: cuesta un handshake por petición.
+      - --serverstransport.maxidleconnsperhost=-1
+      - --ping=true
+      - --log.level=WARN
+    ports:
+      - "${GATEWAY_BIND}:${GATEWAY_PORT}:8000"
+    volumes:
+      - ${GATEWAY_ROUTES}:/routes:ro
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

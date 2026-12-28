@@ -1,4 +1,4 @@
-"""Catálogo de componentes: una carpeta por componente en catalog/, con su ficha (component.yaml) y su compose.yaml.
+"""Catálogo de componentes: una carpeta por componente en teselia/components/ (TESELIA_CATALOG_DIR para otro), con su ficha (component.yaml) y su compose.yaml.
 
 Partes opcionales de la ficha:
   optional_depends_on  componentes que usa si están en el despliegue (no se agregan solos): su compose.yaml lee sus

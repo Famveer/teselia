@@ -4,8 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "teselia"
+# La versión publicada: el tag vX.Y.Z de git debe coincidir (lo revisa .github/workflows/publish.yml)
 version = "0.1.0"
 description = "Infraestructura de IA a demanda"
+readme = "Readme.md"
 requires-python = ">=3.9"
 dependencies = [
     "pyyaml>=6.0",
@@ -14,13 +16,22 @@ dependencies = [
     # API del plano de control (teselia serve)
     "fastapi>=0.110",
     "uvicorn>=0.29",
-    # Pruebas de la API (TestClient)
-    "httpx>=0.27",
 ]
+
+[project.optional-dependencies]
+# Pruebas de la API (TestClient): make install las instala
+dev = ["httpx>=0.27"]
 
 # Comando teselia (= python3 -m teselia)
 [project.scripts]
 teselia = "teselia.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["teselia*"]
+include = ["teselia", "teselia.drivers"]
+
+# El catálogo (fichas, compose y el código de las imágenes propias), la UI y el gateway van dentro del paquete
+[tool.setuptools.package-data]
+teselia = ["components/**/*", "ui/*", "gateway/*"]
+
+[tool.setuptools.exclude-package-data]
+teselia = ["**/__pycache__/*", "**/*.pyc"]

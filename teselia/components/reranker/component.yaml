@@ -7,7 +7,7 @@ ports:
   port: 80
 # El puerto HTTP: pasa por el gateway ({url} en outputs)
 gateway: port
-# Mismas imágenes que embeddings (TEI): ver catalog/embeddings/component.yaml
+# Mismas imágenes que embeddings (TEI): ver components/embeddings/component.yaml
 device:
   default: auto
   images:

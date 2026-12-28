@@ -5,16 +5,22 @@
 #   make test / make test-e2e [componente...]  tabla de resultados
 PY ?= python3
 
-.PHONY: install catalog test test-e2e status clean
+.PHONY: install dist catalog test test-e2e status clean
 
 # Los argumentos después del comando (user ana, y, componentes del e2e) no son objetivos de make
 ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
 # user <u> → --user <u> · y → --yes
 CLI_ARGS := $(patsubst y,--yes,$(subst user ,--user ,$(ARGS)))
 
-# Editable (-e): Teselia lee el catálogo y guarda su estado en esta carpeta; crea el comando teselia
+# Editable (-e) y con lo de las pruebas (httpx): crea el comando teselia, que usa esta carpeta como TESELIA_HOME
 install:
-	$(PY) -m pip install -e .
+	$(PY) -m pip install -e '.[dev]'
+
+# Paquete para pip (dist/*.whl): para revisar qué lleva; la versión publicada la arma GitHub (publish.yml)
+dist:
+	find . -name __pycache__ -prune -exec rm -r {} \;
+	rm -rf dist build
+	$(PY) -m pip wheel --no-deps -w dist .
 
 catalog:
 	$(PY) -m teselia catalog

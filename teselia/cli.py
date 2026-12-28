@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 
+from teselia import __version__
 from teselia.budget import Budget
 from teselia.catalog import Catalog
 from teselia.config import Settings
@@ -308,6 +309,7 @@ class CLI:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="teselia", description="Infraestructura de IA a demanda")
+    parser.add_argument("--version", action="version", version=f"teselia {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve", help="API y UI")
     sub.add_parser("hardware", help="CPU, RAM, GPUs, driver y CUDA")

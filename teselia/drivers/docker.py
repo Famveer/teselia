@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from teselia.config import ROOT, Settings
+from teselia.config import Settings
 from teselia.deployment import Deployment
 
 GATEWAY_DIR = Path(__file__).resolve().parent.parent / "gateway"
@@ -140,7 +140,7 @@ class DockerDriver:
         env = {"GATEWAY_BIND": settings.gateway_bind, "GATEWAY_PORT": str(settings.gateway_port),
                "GATEWAY_ROUTES": str(settings.gateway_dir)}
         if settings.gateway_cert:
-            env.update(GATEWAY_CERT=str(ROOT / settings.gateway_cert), GATEWAY_KEY=str(ROOT / settings.gateway_key))
+            env.update(GATEWAY_CERT=settings.gateway_cert, GATEWAY_KEY=settings.gateway_key)
             files += ["-f", str(GATEWAY_DIR / "compose.tls.yaml")]
             tls.write_text("tls:\n  stores:\n    default:\n      defaultCertificate:\n"
                            "        certFile: /certs/cert.pem\n        keyFile: /certs/key.pem\n")

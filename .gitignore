@@ -1,11 +1,15 @@
 .env
 # Despliegues (copia de los componentes) y base de estado (claves cifradas y su clave)
-deployments/
-state/
+/deployments/
+/state/
 __pycache__/
 # Caché de modelos (TESELIA_HF_CACHE)
-cache/
+/cache/
 # make install (pip install -e .)
 *.egg-info/
-# Rutas del gateway (las escribe Teselia)
-gateway/
+# make dist y la web de las docs (mkdocs build)
+/dist/
+/build/
+/site/
+# Rutas del gateway (las escribe Teselia; / para no ignorar teselia/gateway/)
+/gateway/

@@ -1,0 +1,8 @@
+# Docs en línea: mkdocs serve para verlas en local (pip install mkdocs-material); las publica .github/workflows/docs.yml
+site_name: Teselia
+theme:
+  name: material
+  language: es
+nav:
+  - Inicio: index.md
+  - Instalación: installation.md

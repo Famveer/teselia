@@ -1,4 +1,5 @@
 """Núcleo sin Docker: catálogo, dependencias, opciones, claves, puertos y ficha de conexión."""
+import os
 import shutil
 import tempfile
 import unittest
@@ -9,7 +10,7 @@ import yaml
 
 from teselia.budget import Budget
 from teselia.catalog import Catalog
-from teselia.config import Settings
+from teselia.config import PACKAGE, Settings
 from teselia.deployment import Deployment
 from teselia.hardware import GPU, Hardware, Host
 from teselia.monitor import Monitor
@@ -299,6 +300,16 @@ class CoreTest(unittest.TestCase):
         # Sin contenedores (detenido): filas vacías, sin avisos
         report = monitor.usage(d, {})
         self.assertEqual(({r["state"] for r in report["services"]}, report["warnings"]), ({None}, []))
+
+    def test_14_home(self):
+        """TESELIA_HOME: datos y .env ahí (rutas relativas o absolutas); el catálogo, dentro del paquete."""
+        (self.tmp / ".env").write_text("TESELIA_STATE_DIR=otro\nTESELIA_HF_CACHE=/modelos\n")
+        with mock.patch.dict(os.environ, {"TESELIA_HOME": str(self.tmp)}):
+            settings = Settings()
+        self.assertEqual((settings.state_dir, settings.deployments_dir, settings.hf_cache),
+                         (self.tmp / "otro", self.tmp / "deployments", Path("/modelos")))
+        self.assertEqual(settings.catalog_dir, PACKAGE / "components")
+        self.assertTrue((settings.catalog_dir / "rag" / "image" / "Dockerfile").is_file())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,6 @@
+# Se suma con TESELIA_GATEWAY_CERT y _KEY: HTTPS con ese certificado (las rutas lo usan con tls: {})
+services:
+  gateway:
+    volumes:
+      - ${GATEWAY_CERT}:/certs/cert.pem:ro
+      - ${GATEWAY_KEY}:/certs/key.pem:ro

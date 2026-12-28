@@ -16,8 +16,8 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 
 ## Fase 0
 
-- [x] Estructura del monorepo (`catalog/`, `teselia/`, `tests/`)
-- [x] Formato de la ficha del componente (`catalog/<componente>/component.yaml` + `compose.yaml`)
+- [x] Estructura del monorepo (`teselia/components/` = el catálogo, `teselia/`, `tests/`)
+- [x] Formato de la ficha del componente (`teselia/components/<componente>/component.yaml` + `compose.yaml`)
 - [x] Dependencias entre componentes (`depends_on`), parámetros (`--set`), claves generadas y puertos asignados solos
 - [x] Driver Docker: `deploy`, `status`, `outputs`, `destroy` (un proyecto de compose y una red por despliegue)
 - [x] Componentes: `cache` (Valkey), `storage` (SeaweedFS, S3), `vectors` (PostgreSQL + pgvector)
@@ -75,9 +75,15 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Probar: `make test` y `make test-e2e` (TEI con 4 tokenizadores: con 24, el reranker pasaba su límite)
 - [x] API keys y usuarios: un token por usuario (`teselia users`, `/api/users`; guardado como hash), cada uno ve y
   maneja sus despliegues; los usuarios admin ven todo
-- [ ] Probar: `make test` y entrar a la UI con el token de un usuario
-- [ ] Publicar como paquete (pip/pipx): catálogo dentro del paquete y datos en la carpeta del usuario
-  (`TESELIA_HOME`), versiones en PyPI y docs en línea
+- [x] Probar: `make test` y entrar a la UI con el token de un usuario
+- [x] Paquete pip/pipx: catálogo dentro del paquete (`teselia/components/`), datos en `TESELIA_HOME` (el repositorio
+  en desarrollo, `~/.teselia` instalado), `teselia --version`, `make dist`; GitHub Actions: PyPI al subir un tag
+  `vX.Y.Z` (trusted publishing) y docs con MkDocs en GitHub Pages
+- [ ] Probar: `make install`, `make test`, `make dist` y `pipx install dist/*.whl` en otra carpeta (`teselia deploy`
+  con datos en `~/.teselia`); en pypi.org registrar el publicador (repo, `publish.yml`, entorno `pypi`) y activar
+  GitHub Pages (rama `gh-pages`)
+- [ ] Imágenes propias (rag, reader) en un registro (GHCR) con el tag de la versión: hoy se construyen en la máquina
+  desde el paquete la primera vez (~2-5 min)
 - [x] Nombres `<usuario>-<nombre>` para los despliegues de cada usuario
 - [x] Gateway (Traefik, `teselia-gateway`): una sola entrada para los componentes HTTP por subdominio
   (`<componente>.<despliegue>.<TESELIA_DOMAIN>`), conectado a la red de cada despliegue; HTTPS con
@@ -91,7 +97,7 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   reinicios por contenedor; avisos si pasa la estimación (`TESELIA_MONITOR_MARGIN`), si la RAM pasa
   `TESELIA_MONITOR_LIMIT_PCT` del límite o si Docker lo mató por memoria. En `make status`, la API
   (`/metrics`) y la UI (cada 5 s). Solo el momento actual: historial con Prometheus/Grafana si hace falta
-- [ ] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
+- [x] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
 
 
 - `storage`: sin buckets iniciales; el backend del usuario los crea con su cliente S3. Agregar un parámetro `buckets`

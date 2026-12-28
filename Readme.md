@@ -8,6 +8,8 @@ rag), Teselia los levanta y te da las URLs y claves para tu backend.
 
 ## Inicio rápido
 
+Versión publicada: `pipx install teselia` (datos en `~/.teselia`). Desde el repositorio:
+
 ```bash
 # opcional: un entorno propio (conda create -n teselia python=3.12 && conda activate teselia,
 # o pyenv / python3 -m venv .venv; ver la guía)

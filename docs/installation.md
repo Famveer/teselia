@@ -26,13 +26,23 @@ Elige uno; Teselia se instala dentro y el comando `teselia` queda en ese entorno
 
 Sin entorno se instala en el Python del sistema (o del `base` de conda).
 
-## Pasos
+## Versión publicada (pip / pipx)
+
+```bash
+pipx install teselia          # o: pip install teselia (dentro de un entorno)
+teselia --version
+```
+
+Datos en `~/.teselia` (otro: `export TESELIA_HOME=/ruta`). Configuración opcional en `~/.teselia/.env` (variables
+de [.env.example](https://github.com/Famveer/teselia/blob/main/.env.example)). Actualizar: `pipx upgrade teselia`.
+
+## Desde el repositorio (desarrollo)
 
 ```bash
 git clone <url-del-repo> teselia && cd teselia
 # activar el entorno elegido
 cp .env.example .env          # todo tiene valor por defecto
-make install                  # dependencias + comando teselia (pip install -e .)
+make install                  # dependencias + comando teselia (pip install -e '.[dev]')
 make test                     # comprobación rápida (segundos, sin contenedores)
 teselia --help
 ```
@@ -77,6 +87,8 @@ Opciones: `--set componente.opción=valor` (p. ej. `--set llm.users=multi`).
 
 ## Dónde queda cada cosa
 
+En `TESELIA_HOME`: la carpeta del repositorio (desarrollo) o `~/.teselia` (pip / pipx).
+
 | Carpeta | Qué |
 |---|---|
 | `state/` | Base de estado, clave de cifrado y token. **No borrar ni compartir.** |
@@ -95,9 +107,9 @@ make test-e2e                 # todos: descarga imágenes y modelos (~20 GB la p
 ## Desinstalar
 
 ```bash
-make clean                    # despliegues, datos, gateway y estado
-pip uninstall teselia
-rm -rf cache                  # modelos descargados
+make clean                    # despliegues, datos, gateway y estado (con pipx: teselia clean)
+pip uninstall teselia         # con pipx: pipx uninstall teselia
+rm -rf cache                  # modelos descargados (con pipx: rm -rf ~/.teselia)
 ```
 Con entorno propio, también se puede borrar el entorno (`conda env remove -n teselia`, `pyenv virtualenv-delete
 teselia` o `rm -rf .venv`).
