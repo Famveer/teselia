@@ -130,6 +130,9 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
 - [x] Docs (en/es/pt): usar los servicios (curl, Python, JavaScript), componentes propios (ejemplo Meilisearch),
   usuarios y tokens, problemas comunes
+- [x] `reader` `?format=text | pages` (en /v1/read y /v1/read/file): solo el texto, o por página; responde al
+  terminar (sin pings). Docs de uso: 7 lenguajes y ejemplos de respuesta
+- [ ] Probar: `make test-e2e reader` (test_08_format)
 
 ## Fase 4
 

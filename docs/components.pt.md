@@ -29,7 +29,7 @@ curl -H "Authorization: Bearer $READER_API_KEY" -H "Content-Type: application/js
   -d '{"bucket": "docs", "key": "relatorio.pdf", "filename": "relatorio.pdf"}' "$READER_URL/v1/read"
 ```
 
-A resposta é NDJSON: linhas de progresso e, no fim, `{"result": {...}}` ou `{"error": {...}}`. Tamanho máximo:
+A resposta é NDJSON: linhas de progresso e, no fim, `{"result": {...}}` ou `{"error": {...}}`. Com `&format=text`, só o texto; com `&format=pages`, o texto por página (veja [Usar os serviços](usage.md#reader)). Tamanho máximo:
 `reader.max_file_mb` (100).
 
 **llm**: `users=single` (padrão: llama.cpp, CPU ou GPU, modelos GGUF) ou `users=multi` (vllm, só GPU, mais

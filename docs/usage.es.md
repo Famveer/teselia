@@ -758,6 +758,151 @@ Respuesta:
 {"result": {"sections": [{"text": "# Report\n\nSales grew 12% in 2026.", "metadata": {"page": 1}}, {"text": "| Month | Sales |\n|---|---|\n| Jan | 120 |", "metadata": {"page": 2}}], "stats": {"pages": 2, "ocr_pages": 0, "empty_pages": 0}}}
 ```
 
+### Solo el texto
+
+`?format=pages`: JSON, una entrada por página (diapositiva u hoja) con su texto. `?format=text`: solo el texto (texto plano, las secciones separadas por una línea en blanco). Los dos responden al terminar la lectura (un error: 422 con `code` y `message`); para PDFs escaneados largos, el NDJSON mantiene viva la conexión. También en `POST /v1/read`.
+
+=== "curl"
+
+    ```bash
+    curl "$READER_URL/v1/read/file?filename=report.pdf&format=pages" -H "Authorization: Bearer $READER_API_KEY" \
+      --data-binary @report.pdf
+    curl "$READER_URL/v1/read/file?filename=report.pdf&format=text" -H "Authorization: Bearer $READER_API_KEY" \
+      --data-binary @report.pdf
+    ```
+
+=== "Python"
+
+    ```python
+    import os
+    import requests
+
+    with open("report.pdf", "rb") as f:
+        pages = requests.post(f"{os.environ['READER_URL']}/v1/read/file",
+                              params={"filename": "report.pdf", "format": "pages"},
+                              headers={"Authorization": f"Bearer {os.environ['READER_API_KEY']}"}, data=f).json()
+    for page in pages:
+        print(page)
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    import { readFile } from "node:fs/promises";
+
+    const response = await fetch(`${process.env.READER_URL}/v1/read/file?filename=report.pdf&format=pages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.READER_API_KEY}` },
+      body: await readFile("report.pdf"),
+    });
+    console.log(await response.text());
+    ```
+
+=== "Go"
+
+    ```go
+    package main
+
+    import (
+    	"fmt"
+    	"io"
+    	"net/http"
+    	"os"
+    )
+
+    func main() {
+    	file, err := os.Open("report.pdf")
+    	if err != nil {
+    		panic(err)
+    	}
+    	defer file.Close()
+    	request, _ := http.NewRequest("POST", os.Getenv("READER_URL")+"/v1/read/file?filename=report.pdf&format=pages", file)
+    	request.Header.Set("Authorization", "Bearer "+os.Getenv("READER_API_KEY"))
+    	response, err := http.DefaultClient.Do(request)
+    	if err != nil {
+    		panic(err)
+    	}
+    	defer response.Body.Close()
+    	lines, _ := io.ReadAll(response.Body)
+    	fmt.Println(string(lines))
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    import java.net.URI;
+    import java.net.http.*;
+    import java.nio.file.Path;
+
+    public class Main {
+        public static void main(String[] args) throws Exception {
+            var request = HttpRequest.newBuilder(URI.create(System.getenv("READER_URL") + "/v1/read/file?filename=report.pdf&format=pages"))
+                .header("Authorization", "Bearer " + System.getenv("READER_API_KEY"))
+                .POST(HttpRequest.BodyPublishers.ofFile(Path.of("report.pdf"))).build();
+            var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+            System.out.println(response.body());
+        }
+    }
+    ```
+
+=== "C#"
+
+    ```csharp
+    using System.Net.Http.Headers;
+
+    using var client = new HttpClient();
+    client.DefaultRequestHeaders.Authorization =
+        new AuthenticationHeaderValue("Bearer", Environment.GetEnvironmentVariable("READER_API_KEY"));
+    var response = await client.PostAsync(Environment.GetEnvironmentVariable("READER_URL") + "/v1/read/file?filename=report.pdf&format=pages",
+        new ByteArrayContent(File.ReadAllBytes("report.pdf")));
+    Console.WriteLine(await response.Content.ReadAsStringAsync());
+    ```
+
+=== "Rust"
+
+    ```rust
+    use std::env::var;
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let lines = reqwest::blocking::Client::new()
+            .post(format!("{}/v1/read/file?filename=report.pdf&format=pages", var("READER_URL")?))
+            .bearer_auth(var("READER_API_KEY")?)
+            .body(std::fs::read("report.pdf")?)
+            .send()?
+            .text()?;
+        println!("{lines}");
+        Ok(())
+    }
+    ```
+
+Respuesta con `format=pages` (`page`, `slide` o `sheet`; Word, CSV y texto traen solo `text`):
+
+```json
+[
+  {
+    "page": 1,
+    "text": "# Report\n\nSales grew 12% in 2026."
+  },
+  {
+    "page": 2,
+    "text": "| Month | Sales |\n|---|---|\n| Jan | 120 |"
+  }
+]
+```
+
+Respuesta con `format=text`:
+
+```text
+# Report
+
+Sales grew 12% in 2026.
+
+| Month | Sales |
+|---|---|
+| Jan | 120 |
+```
+
 ## storage
 
 S3: cualquier SDK de S3 (AWS SDK para Java, JavaScript, Go, .NET, Rust...).

@@ -1,6 +1,6 @@
 """De punta a punta: reader con storage (y su bucket inicial docs): token, formatos, lectura de un .txt subido al S3
-del despliegue con su progreso en NDJSON, el mismo archivo mandado directo (/v1/read/file), archivo inexistente y
-métricas."""
+del despliegue con su progreso en NDJSON, el mismo archivo mandado directo (/v1/read/file), solo el texto
+(?format=text y pages), archivo inexistente y métricas."""
 import json
 import unittest
 import urllib.error
@@ -85,6 +85,18 @@ class ReaderTest(DeploymentTestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(urllib.request.Request(url + "foto.exe", b"x", headers), timeout=60)
         self.assertEqual(ctx.exception.code, 415)
+
+    def test_08_format(self):
+        """?format=text: solo el texto; pages: una entrada por sección (un .txt no tiene página: solo text)."""
+        headers = {"Authorization": f"Bearer {self.outputs['READER_API_KEY']}"}
+        url = self.outputs["READER_URL"] + "/v1/read/file?filename=horario.txt&format="
+        with urllib.request.urlopen(urllib.request.Request(url + "text", TEXT.encode(), headers), timeout=60) as r:
+            self.assertEqual(r.read().decode(), TEXT)
+        with urllib.request.urlopen(urllib.request.Request(url + "pages", TEXT.encode(), headers), timeout=60) as r:
+            self.assertEqual(json.load(r), [{"text": TEXT}])
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.request("/v1/read?format=text", {"bucket": "docs", "key": "no_existe.txt", "filename": "no_existe.txt"})
+        self.assertEqual((ctx.exception.code, json.load(ctx.exception)["detail"]["code"]), (422, "processing_failed"))
 
     def test_06_metrics(self):
         self.read("horario.txt", "horario.txt")

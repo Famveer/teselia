@@ -6,6 +6,11 @@ vez. La respuesta es NDJSON: los avisos de progreso del lector según llegan, un
 avisos (también mientras espera turno) y el resultado o el error al final. Si el cliente cierra la conexión, el proceso
 de la lectura se termina.
 
+?format=text: solo el texto (text/plain, las secciones separadas por una línea en blanco); ?format=pages: JSON con una
+entrada por sección, su origen y su texto ([{"page": 1, "text": "…"}]). Los dos responden al terminar la lectura (un
+error: 422 con {"code", "message"}).
+ponytail: sin pings en text/pages; un PDF largo con OCR puede pasar el tiempo de espera del cliente (usa el NDJSON).
+
 ponytail: uvicorn de un solo proceso (las lecturas ya van en procesos aparte); así las métricas de Prometheus no
 necesitan el modo multiproceso. Si la API misma se vuelve cuello de botella, varios procesos con PROMETHEUS_MULTIPROC_DIR.
 """
@@ -18,10 +23,11 @@ import secrets
 import tempfile
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import Counter, Gauge, Histogram, make_asgi_app
 from pydantic import BaseModel
@@ -43,6 +49,10 @@ WAITING = Gauge("reader_reads_waiting", "Lecturas esperando turno (READER_WORKER
 # Procesos de las lecturas: forkserver (no fork: este proceso tiene hilos). Precarga los lectores una vez
 CONTEXT = multiprocessing.get_context("forkserver")
 CONTEXT.set_forkserver_preload(["service.job"])
+
+
+# stream: NDJSON con el progreso; text: solo el texto; pages: el texto por sección (página, diapositiva, hoja)
+Format = Literal["stream", "text", "pages"]
 
 
 class ReadRequest(BaseModel):
@@ -88,13 +98,13 @@ class ReaderAPI:
     def health():
         return {"status": "ok", "version": settings.VERSION}
 
-    async def read(self, body: ReadRequest, request: Request):
+    async def read(self, body: ReadRequest, request: Request, format: Format = "stream"):
         extension = self._extension(body.filename or body.key)
         if not settings.S3_ACCESS_KEY:
             raise HTTPException(status_code=400, detail="El despliegue no tiene storage: usa POST /v1/read/file")
-        return StreamingResponse(self._stream(body, extension, request), media_type="application/x-ndjson")
+        return await self._respond(self._stream(body, extension, request), format)
 
-    async def read_file(self, filename: str, request: Request):
+    async def read_file(self, filename: str, request: Request, format: Format = "stream"):
         """El archivo va en el cuerpo (curl --data-binary @doc.pdf "…/v1/read/file?filename=doc.pdf"): se guarda en un
         temporal, que se borra al terminar la lectura."""
         extension = self._extension(filename)
@@ -112,7 +122,21 @@ class ReaderAPI:
             os.unlink(path)
             raise
         body = ReadRequest(bucket="", key=filename, filename=filename)
-        return StreamingResponse(self._stream(body, extension, request, path), media_type="application/x-ndjson")
+        return await self._respond(self._stream(body, extension, request, path), format)
+
+    @staticmethod
+    async def _respond(lines, format: str):
+        if format == "stream":
+            return StreamingResponse(lines, media_type="application/x-ndjson")
+        last = {}
+        async for line in lines:
+            last = json.loads(line)
+        if "result" not in last:
+            raise HTTPException(status_code=422, detail=last.get("error") or {"code": "cancelled", "message": ""})
+        sections = last["result"]["sections"]
+        if format == "pages":
+            return [{**s["metadata"], "text": s["text"]} for s in sections]
+        return PlainTextResponse("\n\n".join(s["text"] for s in sections))
 
     @staticmethod
     def _extension(filename: str) -> str:
