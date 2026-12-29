@@ -129,6 +129,40 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   (`/metrics`) y la UI (cada 5 s). Solo el momento actual: historial con Prometheus/Grafana si hace falta
 - [x] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
 
+## Fase 4
+
+La versión en la nube: el mismo catálogo y la misma CLI/API/UI, pero los despliegues en Kubernetes. Lo de Docker
+queda como está (local y un servidor).
+
+Decisiones antes de empezar:
+
+- Primer destino: Kubernetes genérico, probado en k3s/k3d en una máquina propia (con la GPU), antes que un proveedor.
+  Después, un proveedor (GKE, EKS, AKS o uno con GPUs más baratas) con Terraform.
+- GPUs: una GPU entera por pod (NVIDIA device plugin) o compartida (time-slicing / MIG).
+- Cobro: por recurso reservado × tiempo (la estimación del plan, ya la tenemos) o por uso medido.
+
+Etapas (en este orden; cada una se prueba antes de la siguiente):
+
+- [ ] 4.1 Contrato del driver: lo que usan la CLI y la API de DockerDriver (deploy, destroy, projects, containers,
+  metrics, gateway, purge) como interfaz; `TESELIA_DRIVER=docker | kubernetes`
+- [ ] 4.2 Componentes en Kubernetes: un chart de Helm genérico (Deployment, Service, PVC por volumen, readiness
+  probe desde el healthcheck, requests/limits desde la estimación, `nvidia.com/gpu` con GPU) y, por componente, lo
+  que cambia (`k8s.yaml` en su carpeta: imagen, puertos, variables, volúmenes). Un namespace por despliegue,
+  `helm upgrade --install`
+- [ ] 4.3 Gateway: Traefik como ingress del clúster, una ruta por componente (`<componente>.<despliegue>.<dominio>`),
+  TCP con SNI para vectors y cache, certificados con Let's Encrypt (Traefik o cert-manager)
+- [ ] 4.4 Modelos: caché compartida (PVC ReadWriteMany, p. ej. NFS) para descargar cada modelo una vez, y el
+  arranque sin conexión si ya está
+- [ ] 4.5 Usuarios y cuotas: un namespace por usuario con ResourceQuota (CPU, RAM, GPUs) y NetworkPolicy (un
+  usuario no llega a los servicios de otro); el plan avisa si no entra en su cuota
+- [ ] 4.6 Monitoreo: metrics-server (CPU y RAM) y DCGM exporter (VRAM) detrás de `driver.metrics()`: Monitor, make
+  status y la UI quedan igual
+- [ ] 4.7 Terraform por proveedor: clúster, grupo de nodos con GPU, Traefik y el almacenamiento; devuelve el
+  kubeconfig que usa Teselia. Uno primero
+- [ ] 4.8 Facturación: horas de cada componente × recursos (desde los eventos del estado), tabla de precios en la
+  configuración y un resumen por usuario (API y UI); un cobro real (p. ej. Stripe) después
+- [ ] 4.9 Pruebas: e2e en un clúster kind/k3d sin GPU (cache, vectors, storage) en la Action, y con GPU a mano
+
 
 - `llm`: el autoescalador de SedaRAG (varias instancias según la carga) y modelos con acceso restringido (gemma con
   vllm necesita `TESELIA_HF_TOKEN`).

@@ -21,6 +21,7 @@ plugins:
             Home: Inicio
             Installation: Instalación
             Components: Componentes
+            Using the services: Usar los servicios
             Gateway and HTTPS: Gateway y HTTPS
         - locale: pt
           name: Português
@@ -29,9 +30,11 @@ plugins:
             Home: Início
             Installation: Instalação
             Components: Componentes
+            Using the services: Usar os serviços
             Gateway and HTTPS: Gateway e HTTPS
 nav:
   - Home: index.md
   - Installation: installation.md
   - Components: components.md
+  - Using the services: usage.md
   - Gateway and HTTPS: gateway.md
