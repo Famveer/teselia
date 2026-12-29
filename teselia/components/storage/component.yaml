@@ -6,7 +6,8 @@ ports:
   port: 8333
 # El puerto HTTP: pasa por el gateway ({url} en outputs)
 gateway: port
-params: {}
+params:
+  buckets: {default: "", description: "Buckets que se crean al desplegar, separados por comas (p. ej. docs,imagenes)"}
 # Memoria aproximada (GB)
 resources:
   cpu: {ram_gb: 0.3}
@@ -16,3 +17,4 @@ outputs:
   S3_ACCESS_KEY: "{access_key}"
   S3_SECRET_KEY: "{secret_key}"
   S3_REGION: "us-east-1"
+  S3_BUCKETS: "{buckets}"

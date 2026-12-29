@@ -45,7 +45,6 @@
  "Tamaño máximo de un archivo": "Maximum file size",
  "URL que recibe cada cambio de estado de un documento (vacío = sin avisos; desde el contenedor, el host es host.docker.internal)": "URL that receives every status change of a document (empty = no notices; from the container, the host is host.docker.internal)",
  "Lectura de documentos (reader)": "Document reading (reader)",
- "Extrae el texto de PDF (con OCR para páginas escaneadas), Word, PowerPoint, Excel, CSV y texto, desde el storage del despliegue. POST /v1/read (NDJSON con el progreso) con token Bearer.": "Extracts the text of PDF (with OCR for scanned pages), Word, PowerPoint, Excel, CSV and text files, from the deployment's storage. POST /v1/read (NDJSON with the progress) with a Bearer token.",
  "Documentos que se leen a la vez (un proceso cada uno; los demás esperan turno)": "Documents read at a time (one process each; the rest wait their turn)",
  "Idiomas del OCR de Tesseract (instalados: spa, por, eng)": "Tesseract OCR languages (installed: spa, por, eng)",
  "Páginas escaneadas que se pasan por OCR a la vez en cada documento": "Scanned pages run through OCR at a time in each document",
@@ -59,5 +58,8 @@
  "Almacenamiento de objetos compatible con S3 para documentos y archivos; se usa con cualquier cliente S3.": "S3-compatible object storage for documents and files; works with any S3 client.",
  "Base de vectores (PostgreSQL + pgvector)": "Vector database (PostgreSQL + pgvector)",
  "PostgreSQL con pgvector para guardar embeddings y buscar por similitud; las tablas las crea quien la usa.": "PostgreSQL with pgvector to store embeddings and search by similarity; whoever uses it creates the tables.",
- "Memoria de PostgreSQL para datos en caché (shared_buffers)": "PostgreSQL memory for cached data (shared_buffers)"
+ "Memoria de PostgreSQL para datos en caché (shared_buffers)": "PostgreSQL memory for cached data (shared_buffers)",
+ "Extrae el texto de PDF (con OCR para páginas escaneadas), Word, PowerPoint, Excel, CSV y texto. POST /v1/read/file con el archivo, o POST /v1/read con uno del storage del despliegue (NDJSON con el progreso), con token Bearer.": "Extracts the text of PDF (with OCR for scanned pages), Word, PowerPoint, Excel, CSV and text files. POST /v1/read/file with the file, or POST /v1/read with one from the deployment's storage (NDJSON with the progress), with a Bearer token.",
+ "Tamaño máximo de un archivo subido a /v1/read/file (MB)": "Maximum size of a file uploaded to /v1/read/file (MB)",
+ "Buckets que se crean al desplegar, separados por comas (p. ej. docs,imagenes)": "Buckets created on deploy, comma-separated (e.g. docs,images)"
 }

@@ -5,6 +5,8 @@ depends_on: []
 # Puertos del contenedor (nombre: puerto); el del host lo asigna Teselia
 ports:
   port: 6379
+# Con TLS en el gateway, por él (rediss://, el cliente manda SNI)
+gateway_tcp: port
 # Opciones que el usuario puede cambiar (--set cache.maxmemory=1gb)
 params:
   maxmemory: {default: 256mb, description: Memoria máxima; al llenarse rechaza escrituras en vez de borrar datos}
@@ -16,3 +18,5 @@ secrets: [password]
 # Ficha de conexión: lo que el usuario pone en su backend ({host}, puertos, claves y opciones)
 outputs:
   CACHE_URL: "redis://:{password}@{host}:{port}/0"
+outputs_tls:
+  CACHE_URL: "rediss://:{password}@{host}:{port}/0"

@@ -54,9 +54,11 @@ export class Api {
     return response.status === 204 ? (undefined as T) : response.json();
   }
 
-  // Eventos del despliegue (Server-Sent Events con fetch, para mandar el token): log y status, hasta que termina
-  async events(name: string, signal: AbortSignal, onEvent: (event: string, data: any) => void): Promise<void> {
-    const response = await this.request(`/api/deployments/${name}/events`, { signal });
+  // Eventos del despliegue (Server-Sent Events con fetch, para mandar el token): log y status, hasta que termina.
+  // after: el id del último log recibido (para retomar sin repetir)
+  async events(name: string, signal: AbortSignal, onEvent: (event: string, data: any) => void,
+               after = 0): Promise<void> {
+    const response = await this.request(`/api/deployments/${name}/events?after=${after}`, { signal });
     const reader = response.body!.getReader(), decoder = new TextDecoder();
     let buffer = "";
     for (;;) {

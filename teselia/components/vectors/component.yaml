@@ -4,6 +4,8 @@ description: PostgreSQL con pgvector para guardar embeddings y buscar por simili
 depends_on: []
 ports:
   port: 5432
+# Con TLS en el gateway, por él (SNI: el cliente necesita libpq 14 o más, o un driver que mande SNI)
+gateway_tcp: port
 params:
   shared_buffers: {default: 256MB, description: Memoria de PostgreSQL para datos en caché (shared_buffers)}
 # Memoria aproximada (GB): shared_buffers más las conexiones
@@ -12,3 +14,5 @@ resources:
 secrets: [password]
 outputs:
   VECTORS_URL: "postgresql://teselia:{password}@{host}:{port}/vectors"
+outputs_tls:
+  VECTORS_URL: "postgresql://teselia:{password}@{host}:{port}/vectors?sslmode=require"

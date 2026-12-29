@@ -13,12 +13,22 @@ services:
       # Sin conexiones keep-alive a los contenedores: al recrear un despliegue con el mismo nombre, Traefik reusaba
       # la conexión al contenedor viejo y la primera petición se colgaba. ponytail: cuesta un handshake por petición.
       - --serverstransport.maxidleconnsperhost=-1
+      # Let's Encrypt (resolvedor le): solo lo usan las rutas si hay TESELIA_GATEWAY_ACME_EMAIL. Un certificado por
+      # subdominio, pedido la primera vez que se despliega (desafío TLS-ALPN por el puerto 443)
+      - --certificatesresolvers.le.acme.email=${GATEWAY_ACME_EMAIL}
+      - --certificatesresolvers.le.acme.caserver=${GATEWAY_ACME_CA}
+      - --certificatesresolvers.le.acme.storage=/acme/acme.json
+      - --certificatesresolvers.le.acme.tlschallenge=true
       - --ping=true
       - --log.level=WARN
     ports:
       - "${GATEWAY_BIND}:${GATEWAY_PORT}:8000"
+    # El host (teselia serve: la UI y la API por teselia.<dominio>)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ${GATEWAY_ROUTES}:/routes:ro
+      - ${GATEWAY_ACME_DIR}:/acme
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 5s

@@ -182,24 +182,31 @@ class Deployment:
         s = self.settings
         if not s.gateway:
             return f"http://{s.public_host}:{self.components[c.name]['ports'][c.gateway]}"
-        scheme = "https" if s.gateway_cert else "http"
-        port = "" if s.gateway_port == {"http": 80, "https": 443}[scheme] else f":{s.gateway_port}"
-        return f"{scheme}://{c.name}.{self.name}.{s.domain}{port}"
+        return s.gateway_url(self.host(c))
+
+    def host(self, c: Component) -> str:
+        return f"{c.name}.{self.name}.{self.settings.domain}"
+
+    def routed(self, c: Component) -> bool:
+        """Si el componente pasa por el gateway: HTTP siempre; TCP solo con TLS (enruta por SNI)."""
+        return self.settings.gateway and bool(c.gateway or (c.gateway_tcp and self.settings.gateway_tls))
 
     def routes(self, catalog: Catalog) -> dict:
         """Rutas de Traefik (proveedor de archivos): subdominio → contenedor (<proyecto>-<componente>-1), al que el
         gateway llega por la red del despliegue (DockerDriver lo conecta)."""
-        routers, services = {}, {}
+        routes, tls = {}, self.settings.gateway_route_tls()
         for name in self.components:
-            c = catalog.get(name)
-            if not c.gateway:
+            c, key = catalog.get(name), f"{self.name}-{name}"
+            if not self.routed(c):
                 continue
-            key = f"{self.name}-{name}"
-            routers[key] = {"rule": f"Host(`{name}.{self.name}.{self.settings.domain}`)", "service": key,
-                            "entryPoints": ["web"], **({"tls": {}} if self.settings.gateway_cert else {})}
-            services[key] = {"loadBalancer": {"servers": [
-                {"url": f"http://{self.project}-{name}-1:{c.ports[c.gateway]}"}]}}
-        return {"http": {"routers": routers, "services": services}} if routers else {}
+            target = f"{self.project}-{name}-1:{c.ports[c.gateway or c.gateway_tcp]}"
+            # TCP: Traefik termina el TLS (PostgreSQL con su STARTTLS) y pasa el resto tal cual al contenedor
+            protocol, rule, server = (("http", "Host", {"url": f"http://{target}"}) if c.gateway else
+                                      ("tcp", "HostSNI", {"address": target}))
+            part = routes.setdefault(protocol, {"routers": {}, "services": {}})
+            part["routers"][key] = {"rule": f"{rule}(`{self.host(c)}`)", "service": key, "entryPoints": ["web"], **tls}
+            part["services"][key] = {"loadBalancer": {"servers": [server]}}
+        return routes
 
     def outputs(self, catalog: Catalog) -> Dict[str, str]:
         """Ficha de conexión: las plantillas de outputs de cada componente, con sus valores."""
@@ -208,7 +215,11 @@ class Deployment:
             c = catalog.get(name)
             values = {"host": self.settings.public_host, **state["params"], **state["secrets"], **state["ports"],
                       **({"url": self.url(c)} if c.gateway else {})}
-            for key, template in c.outputs.items():
+            templates = c.outputs
+            if c.gateway_tcp and self.routed(c):
+                values.update({"host": self.host(c), c.gateway_tcp: self.settings.gateway_port})
+                templates = c.outputs_tls or c.outputs
+            for key, template in templates.items():
                 outputs[key] = template.format(**values)
         return outputs
 
@@ -235,6 +246,8 @@ class Deployment:
         shutil.rmtree(self.dir / "components", ignore_errors=True)
         for name in self.components:
             shutil.copytree(catalog.get(name).path, self.dir / "components" / name)
+            if self.routed(catalog.get(name)):
+                self._drop_ports(name)
         # Límites de cada contenedor (sin claves: puede quedar en disco)
         (self.dir / "compose.limits.yaml").write_text(yaml.safe_dump(self.limits(), sort_keys=False))
         routes, path = self.routes(catalog), self.settings.gateway_dir / f"{self.name}.yaml"
@@ -244,6 +257,15 @@ class Deployment:
         else:
             path.unlink(missing_ok=True)
         self.store.save(self.name, self.components, owner)
+
+    def _drop_ports(self, name: str) -> None:
+        """Sin puerto directo en el host para lo que pasa por el gateway: se quita ports del servicio del componente en
+        la copia de sus compose (Compose 2.12 no tiene !reset para quitarlo con otro archivo)."""
+        for path in (self.dir / "components" / name).glob("compose*.yaml"):
+            data = yaml.safe_load(path.read_text()) or {}
+            service = data.get("services", {}).get(name, {})
+            if service.pop("ports", None) is not None:
+                path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
 
     @contextmanager
     def env_file(self) -> Iterator[Path]:

@@ -1,17 +1,29 @@
 # Teselia. Uso de la CLI: teselia --help (tras make install; o python3 -m teselia --help)
+#   make help                este resumen (también make, sin nada)
+#   make install             dependencias y el comando teselia (editable) y la UI si hay Node
 #   make status [user <u>]   tabla de contenedores: todos (y el gateway) o los de un usuario
 #   make clean [user <u>] [y] borra todo de un usuario (despliegues, datos y el usuario) o, sin user, todo Teselia
 #                            para empezar de cero (quedan imágenes y modelos); y = sin preguntar
 #   make test / make test-e2e [componente...]  tabla de resultados
+#   make measure [componente...] [all]  memoria real de los modelos frente a su estimación (sin all: solo los que
+#                            ya están en la caché)
 #   make ui / make ui-dev     construye la UI (React) / la abre con recarga en vivo mientras se edita (necesita Node)
+#   make catalog             componentes y sus opciones (teselia catalog)
+#   make dist                el paquete de pip (dist/*.whl) con la UI, para revisarlo
 PY ?= python3
 
-.PHONY: install ui ui-dev dist catalog test test-e2e status clean
+.PHONY: help install ui ui-dev dist catalog test test-e2e status clean measure
+
+# Sin objetivo: la ayuda (y no install)
+.DEFAULT_GOAL := help
 
 # Los argumentos después del comando (user ana, y, componentes del e2e) no son objetivos de make
 ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
 # user <u> → --user <u> · y → --yes
 CLI_ARGS := $(patsubst y,--yes,$(subst user ,--user ,$(ARGS)))
+
+help:
+	@sed -n '/^[^#]/q; s/^#   //p' $(firstword $(MAKEFILE_LIST))
 
 # Editable (-e) y con lo de las pruebas (httpx): crea el comando teselia, que usa esta carpeta como TESELIA_HOME
 install:
@@ -65,6 +77,16 @@ endif
 # La salida de compose se ve mientras corre; la tabla, al final
 test-e2e:
 	$(PY) -m tests.runner $(addprefix tests.test_e2e_,$(or $(E2E),$(E2E_ALL)))
+
+# make measure [componente...] [all]: levanta cada modelo de su lista solo (un despliegue por modelo y dispositivo),
+# mide su RAM y VRAM y lo compara con lo estimado en su component.yaml. Pesado (GPU, unos minutos); con all, también
+# descarga los que faltan (decenas de GB). Por defecto: llm, embeddings y reranker
+ifeq (measure,$(firstword $(MAKECMDGOALS)))
+  MEASURE := $(filter-out all,$(ARGS))
+endif
+
+measure:
+	$(PY) -m tests.measure $(if $(filter all,$(ARGS)),,--cached) $(or $(MEASURE),llm embeddings reranker)
 
 # PHONY: cache también es una carpeta
 ifneq ($(ARGS),)

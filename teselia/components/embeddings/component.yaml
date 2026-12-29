@@ -22,18 +22,19 @@ device:
 params:
   tokenization_workers: {default: 4, description: Procesos que preparan el texto (tokenizan)}
   model: {default: intfloat/multilingual-e5-base, description: "Modelo de Hugging Face (teselia models embeddings)"}
-# Modelos elegibles con su memoria aproximada (GB; en GPU incluye el contexto CUDA y los lotes de TEI; RAM en GPU
-# medida con e5-base: ~1.3). Otro modelo
+# Modelos elegibles con su memoria aproximada (GB; incluye el contexto CUDA y los lotes de TEI). Medido con e5-base
+# (make measure): CPU 3.5 de RAM (TEI reserva lotes de max_batch_tokens), GPU 0.9 de VRAM y 1.3 de RAM; los demás,
+# en proporción a su tamaño. Otro modelo
 # de Hugging Face también sirve, sin estimación
 models:
   intfloat/multilingual-e5-small: {description: "118M, 384 dim, rápido (prefijos query: / passage:)",
-                                   cpu: {ram_gb: 0.7}, gpu: {vram_gb: 1.0, ram_gb: 1.1}}
+                                   cpu: {ram_gb: 2.2}, gpu: {vram_gb: 1.0, ram_gb: 1.1}}
   intfloat/multilingual-e5-base: {description: "278M, 768 dim, equilibrado (prefijos query: / passage:)",
-                                  cpu: {ram_gb: 1.2}, gpu: {vram_gb: 1.5, ram_gb: 1.3}}
+                                  cpu: {ram_gb: 3.6}, gpu: {vram_gb: 1.1, ram_gb: 1.3}}
   intfloat/multilingual-e5-large: {description: "560M, 1024 dim, más preciso (prefijos query: / passage:)",
-                                   cpu: {ram_gb: 2.4}, gpu: {vram_gb: 2.6, ram_gb: 1.5}}
+                                   cpu: {ram_gb: 5.5}, gpu: {vram_gb: 2.6, ram_gb: 1.5}}
   BAAI/bge-m3: {description: "568M, 1024 dim, textos largos (8192 tokens), sin prefijos",
-                cpu: {ram_gb: 2.5}, gpu: {vram_gb: 2.8, ram_gb: 1.5}}
+                cpu: {ram_gb: 6.0}, gpu: {vram_gb: 2.8, ram_gb: 1.5}}
 secrets: [api_key]
 outputs:
   EMBEDDINGS_URL: "{url}"

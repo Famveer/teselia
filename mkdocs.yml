@@ -20,12 +20,18 @@ plugins:
           nav_translations:
             Home: Inicio
             Installation: Instalación
+            Components: Componentes
+            Gateway and HTTPS: Gateway y HTTPS
         - locale: pt
           name: Português
           build: true
           nav_translations:
             Home: Início
             Installation: Instalação
+            Components: Componentes
+            Gateway and HTTPS: Gateway e HTTPS
 nav:
   - Home: index.md
   - Installation: installation.md
+  - Components: components.md
+  - Gateway and HTTPS: gateway.md

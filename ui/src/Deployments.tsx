@@ -29,17 +29,31 @@ export function Progress({ api, name, onDone }: { api: Api; name: string; onDone
     const usage = () => api.get<Metrics>(`/api/deployments/${name}/metrics`).then(setMetrics)
       .catch(() => clearInterval(timer));
     (async () => {
-      try {
-        await api.events(name, controller.signal, (event, data) => {
-          if (event === "log") setLog((l) => [...l, data.message]);
-          else {
-            setStatus(data);
-            last = data.status;
+      // Si la conexión se corta (p. ej. el gateway recarga sus rutas al desplegar), se retoma desde el último log
+      let after = 0;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await api.events(name, controller.signal, (event, data) => {
+            attempt = 0;
+            if (event === "log") {
+              after = data.id;
+              setLog((l) => [...l, data.message]);
+            } else {
+              setStatus(data);
+              last = data.status;
+            }
+          }, after);
+          break;
+        } catch (err) {
+          // Solo los cortes de red (TypeError) se reintentan; un error de la API se muestra
+          if ((err as Error).name === "AbortError") return;
+          if (!(err instanceof TypeError) || attempt >= 10) {
+            fail(err);
+            return;
           }
-        });
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") fail(err);
-        return;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          if (controller.signal.aborted) return;
+        }
       }
       onDone();
       if (!last || last === "deleted") return;

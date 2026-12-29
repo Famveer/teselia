@@ -32,6 +32,10 @@ class Component:
     # Puerto (de ports) que habla HTTP: pasa por el gateway; su URL va en outputs como {url}. El servicio del compose
     # se llama como el componente
     gateway: str = ""
+    # Puerto (de ports) que habla TCP (p. ej. PostgreSQL, Redis): pasa por el gateway solo con TLS (TESELIA_GATEWAY_CERT
+    # o Let's Encrypt), por SNI; entonces la ficha usa outputs_tls (si está) con {host} y el puerto del gateway
+    gateway_tcp: str = ""
+    outputs_tls: Dict[str, str] = field(default_factory=dict)
     params: Dict[str, dict] = field(default_factory=dict)      # nombre: {default, description, choices}
     secrets: List[str] = field(default_factory=list)
     outputs: Dict[str, str] = field(default_factory=dict)      # variable: plantilla ({host}, {port}, {password}...)
@@ -55,8 +59,9 @@ class Component:
         if not (folder / "compose.yaml").is_file():
             raise ValueError(_("{folder}: falta compose.yaml", folder=folder))
         c = cls(path=folder, **{k: v for k, v in data.items() if v is not None})
-        if c.gateway and c.gateway not in c.ports:
-            raise ValueError(_("{file}: gateway {port!r} no está en ports", file=f"{folder}/component.yaml", port=c.gateway))
+        for port in (c.gateway, c.gateway_tcp):
+            if port and port not in c.ports:
+                raise ValueError(_("{file}: gateway {port!r} no está en ports", file=f"{folder}/component.yaml", port=port))
         options = list(c.variant.get("options", {}))
         profiles = [c.profile(o) for o in options] or [c.profile()]
         devices = set().union(*(p["device"].get("images", {}) for p in profiles))

@@ -12,6 +12,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+import yaml
+
 from teselia.config import Settings
 from teselia.deployment import Deployment
 from teselia.i18n import _
@@ -154,8 +156,12 @@ class DockerDriver:
             return
         settings.gateway_dir.mkdir(parents=True, exist_ok=True)
         tls, files = settings.gateway_dir / "_tls.yaml", ["-f", str(GATEWAY_DIR / "compose.yaml")]
+        acme = settings.state_dir / "acme"
+        acme.mkdir(parents=True, exist_ok=True)
+        acme.chmod(0o700)
         env = {"GATEWAY_BIND": settings.gateway_bind, "GATEWAY_PORT": str(settings.gateway_port),
-               "GATEWAY_ROUTES": str(settings.gateway_dir)}
+               "GATEWAY_ROUTES": str(settings.gateway_dir), "GATEWAY_ACME_DIR": str(acme),
+               "GATEWAY_ACME_EMAIL": settings.gateway_acme_email, "GATEWAY_ACME_CA": settings.gateway_acme_ca}
         if settings.gateway_cert:
             env.update(GATEWAY_CERT=settings.gateway_cert, GATEWAY_KEY=settings.gateway_key)
             files += ["-f", str(GATEWAY_DIR / "compose.tls.yaml")]
@@ -164,10 +170,29 @@ class DockerDriver:
         else:
             tls.unlink(missing_ok=True)
         # En un archivo (sin claves) y no en el entorno: sudo docker no pasa el entorno. Traefik solo lee los .yaml
+        # La UI y la API (teselia serve, en el host) por teselia.<dominio>
+        (settings.gateway_dir / "_api.yaml").write_text(yaml.safe_dump(self.api_routes(settings), sort_keys=False))
         env_file = settings.gateway_dir / "gateway.env"
         env_file.write_text("".join(f"{k}={v}\n" for k, v in env.items()))
         self._run([*self.docker, "compose", "-p", GATEWAY, "--env-file", str(env_file), *files, "up", "-d", "--wait"],
                   log)
+
+    @staticmethod
+    def api_routes(settings: Settings) -> dict:
+        """Ruta del gateway a teselia serve: corre en el host, al que el contenedor llega como host.docker.internal
+        (la API también escucha en la IP del puente de Docker: bridge_ip)."""
+        return {"http": {
+            "routers": {"teselia-api": {"rule": f"Host(`{settings.api_host}`)", "service": "teselia-api",
+                                        "entryPoints": ["web"], **settings.gateway_route_tls()}},
+            "services": {"teselia-api": {"loadBalancer": {"servers": [
+                {"url": f"http://host.docker.internal:{settings.api_port}"}]}}}}}
+
+    def bridge_ip(self) -> Optional[str]:
+        """IP del host en el puente de Docker (docker0, p. ej. 172.17.0.1): host.docker.internal desde un contenedor."""
+        try:
+            return self._docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}").strip() or None
+        except (OSError, subprocess.CalledProcessError):
+            return None
 
     def _network(self, deployment: Deployment, action: str) -> None:
         """Conecta o desconecta el gateway de la red del despliegue (sin error si ya lo estaba o no existe)."""

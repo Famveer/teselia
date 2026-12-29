@@ -45,7 +45,8 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   viejo pasa a single). Imágenes por CUDA: llama.cpp b8580 y vllm 0.8.5 para CUDA 12.4 (driver 550), más nuevas
   con CUDA 12.8+. vllm reserva la parte de la GPU que calcula Teselia
 - [x] Probar: `make test`, `make test-e2e llm` y `make test-e2e llm_multi`
-- [ ] Medir la memoria real de los modelos (las cifras de la ficha son estimaciones) y ajustar la lista
+- [ ] Medir la memoria real de los modelos (las cifras de la ficha son estimaciones) y ajustar la lista:
+  `make measure [componente...] [all]` (un despliegue por modelo y dispositivo)
 - [x] Dependencias opcionales en la ficha (`optional_depends_on`): se usan si están en el despliegue
 - [x] `rag`: colecciones de documentos (subir, estado, listar, borrar) y preguntas sobre una o varias; estado en la
   base y webhook firmado (HMAC) en vez de avisar a un backend; sin historial propio (lo manda quien pregunta); idioma
@@ -77,7 +78,7 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   en la caché (el 429 de Hugging Face no lo tumba)
 - [x] RAM en GPU de embeddings y reranker según lo medido (~1.3 GB)
 - [x] Probar: `make test` y `make ui`
-- [ ] Probar el e2e del LLM sin conexión (`tests.test_e2e_llm`, `llm_multi`, `rag_full`)
+- [x] Probar el e2e del LLM sin conexión (`tests.test_e2e_llm`, `llm_multi`, `rag_full`)
 
 ## Fase 3
 
@@ -107,8 +108,21 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Probar: `make test` y `make test-e2e` (las URLs HTTP pasan por el gateway; sin keep-alive a los contenedores:
   reusaba la conexión al contenedor anterior del mismo nombre)
 - [x] `make status [user <u>]`, `make clean [user <u>] [y]` y tabla de resultados en `make test` / `make test-e2e`
-- [ ] Gateway: Let's Encrypt en un servidor; vectors y cache por el gateway (TCP con TLS); quitar los puertos
-  directos de los componentes HTTP (hoy siguen en `TESELIA_BIND`, 127.0.0.1)
+- [x] Gateway en un servidor: Let's Encrypt (`TESELIA_GATEWAY_ACME_EMAIL`, desafío TLS-ALPN por el 443, un
+  certificado por subdominio); con TLS, vectors y cache por el gateway (TCP con SNI: `gateway_tcp` y `outputs_tls`
+  en la ficha); lo que pasa por el gateway ya no publica su puerto directo (se quita de la copia de su compose)
+- [x] Probar: `make test`, `make test-e2e` (sin puertos directos)
+- [ ] Probar TLS en local con un certificado propio (vectors con `psql` y cache con `valkey-cli --tls`, ver
+  docs/gateway.md); Let's Encrypt en un servidor con dominio
+- [x] API y UI por el gateway (`teselia.<dominio>`): `teselia serve` levanta el gateway y escucha también en la IP
+  del puente de Docker (host.docker.internal desde el gateway)
+- [x] Probar: `make test` y `teselia serve` → http://teselia.localhost:8780 (login y un despliegue)
+- [x] La UI retoma el progreso de un despliegue si se corta la conexión (Traefik la corta al recargar rutas):
+  `/events?after=<último id>`, hasta 10 reintentos
+- [x] `storage.buckets`: buckets que se crean al desplegar (en su healthcheck, antes de que arranquen los demás)
+- [x] `reader` sin S3: `POST /v1/read/file?filename=…` con el archivo en el cuerpo (`reader.max_file_mb`);
+  storage pasa a opcional
+- [x] Probar: `make test`, `make test-e2e` (test_e2e_reader: bucket inicial con weed shell y archivo directo)
 - [x] Monitoreo por despliegue (`teselia/monitor.py`): CPU, RAM/límite, VRAM (nvidia-smi → contenedor) y
   reinicios por contenedor; avisos si pasa la estimación (`TESELIA_MONITOR_MARGIN`), si la RAM pasa
   `TESELIA_MONITOR_LIMIT_PCT` del límite o si Docker lo mató por memoria. En `make status`, la API
@@ -116,9 +130,6 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
 
 
-- `storage`: sin buckets iniciales; el backend del usuario los crea con su cliente S3. Agregar un parámetro `buckets`
-  si se pide.
-- `reader`: además de leer desde el storage, aceptar el archivo directo en la petición (para quien no use S3).
 - `llm`: el autoescalador de SedaRAG (varias instancias según la carga) y modelos con acceso restringido (gemma con
   vllm necesita `TESELIA_HF_TOKEN`).
 - `rag`: reprocesar un documento (otro modelo de embeddings o fragmentación, o tras un error) sin volver a subirlo;

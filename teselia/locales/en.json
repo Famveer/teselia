@@ -119,5 +119,8 @@
  "Fallos": "Failures",
  "correcto": "passed",
  "omitido": "skipped",
- "error": "error"
+ "error": "error",
+ "Sin gateway ({error}): la UI solo en esta máquina": "No gateway ({error}): the UI only on this machine",
+ "Teselia en http://{host}:{port} (token: {source})": "Teselia at http://{host}:{port} (token: {source})",
+ "Por el gateway: {url}": "Through the gateway: {url}"
 }

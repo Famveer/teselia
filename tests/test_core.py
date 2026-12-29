@@ -220,7 +220,8 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(llm["params"]["model"], "unsloth/Qwen3-8B-GGUF:Q4_K_M")
 
     def test_10_budget(self):
-        machine = host("12.4", vram_free=5.0)
+        # Con 4 GB libres no entran embeddings y llm en la GPU (~5 GB juntos): aviso
+        machine = host("12.4", vram_free=4.0)
         d = Deployment("demo", self.settings)
         with mock.patch.object(Hardware, "detect", return_value=machine):
             d.plan(self.catalog.resolve(["embeddings", "llm", "cache"]), {"llm.context": "4096", "llm.slots": "1"})
@@ -266,10 +267,38 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(routes["services"]["demo-llm"]["loadBalancer"]["servers"][0]["url"],
                          "http://teselia-demo-llm-1:8000")
         self.assertEqual(list(routes["routers"]), ["demo-llm"])
-        # Con certificado: HTTPS (y sin el puerto si es el 443)
+        # Lo que pasa por el gateway no publica su puerto directo (cache, sin TLS, sí)
+        ports = lambda name: yaml.safe_load((d.dir / "components" / name / "compose.yaml").read_text())[
+            "services"][name].get("ports")
+        self.assertIsNone(ports("llm"))
+        self.assertTrue(ports("cache"))
+        # Con certificado: HTTPS (y sin el puerto si es el 443); cache por el gateway (TCP con TLS, por SNI)
         self.settings.gateway_cert, self.settings.gateway_port = "cert.pem", 443
         self.assertEqual(d.outputs(self.catalog)["LLM_URL"], "https://llm.demo.localhost/v1")
-        self.assertEqual(d.routes(self.catalog)["http"]["routers"]["demo-llm"]["tls"], {})
+        routes = d.routes(self.catalog)
+        self.assertEqual(routes["http"]["routers"]["demo-llm"]["tls"], {})
+        self.assertEqual(routes["tcp"]["routers"]["demo-cache"]["rule"], "HostSNI(`cache.demo.localhost`)")
+        self.assertEqual(routes["tcp"]["services"]["demo-cache"]["loadBalancer"]["servers"],
+                         [{"address": "teselia-demo-cache-1:6379"}])
+        password = d.components["cache"]["secrets"]["password"]
+        self.assertEqual(d.outputs(self.catalog)["CACHE_URL"], f"rediss://:{password}@cache.demo.localhost:443/0")
+        d.save(self.catalog)
+        self.assertIsNone(ports("cache"))
+        # Let's Encrypt: las rutas piden su certificado al resolvedor le
+        self.settings.gateway_cert, self.settings.gateway_acme_email = "", "admin@example.com"
+        routes = d.routes(self.catalog)
+        self.assertEqual(routes["http"]["routers"]["demo-llm"]["tls"], {"certResolver": "le"})
+        self.assertEqual(routes["tcp"]["routers"]["demo-cache"]["tls"], {"certResolver": "le"})
+        # La UI y la API (teselia serve, en el host) por teselia.<dominio>, con el mismo TLS
+        from teselia.drivers.docker import DockerDriver
+        api = DockerDriver.api_routes(self.settings)["http"]
+        self.assertEqual(api["routers"]["teselia-api"]["rule"], "Host(`teselia.localhost`)")
+        self.assertEqual(api["routers"]["teselia-api"]["tls"], {"certResolver": "le"})
+        self.assertEqual(api["services"]["teselia-api"]["loadBalancer"]["servers"],
+                         [{"url": f"http://host.docker.internal:{self.settings.api_port}"}])
+        self.assertEqual(self.settings.gateway_url(self.settings.api_host), "https://teselia.localhost")
+        self.settings.gateway_acme_email = ""
+        self.assertNotIn("tls", DockerDriver.api_routes(self.settings)["http"]["routers"]["teselia-api"])
         # Sin gateway: el puerto directo y sin archivo de rutas
         self.settings.gateway = False
         d.save(self.catalog)

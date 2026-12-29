@@ -1,5 +1,6 @@
-"""De punta a punta: reader (con storage, su dependencia): token, formatos, lectura de un .txt subido al S3 del
-despliegue con su progreso en NDJSON, archivo inexistente y métricas."""
+"""De punta a punta: reader con storage (y su bucket inicial docs): token, formatos, lectura de un .txt subido al S3
+del despliegue con su progreso en NDJSON, el mismo archivo mandado directo (/v1/read/file), archivo inexistente y
+métricas."""
 import json
 import unittest
 import urllib.error
@@ -8,20 +9,21 @@ import urllib.request
 from tests.e2e import DeploymentTestCase
 
 TEXT = "Horario de atención.\n\nLa oficina atiende de lunes a viernes de 8:00 a 16:00."
-# Sube TEXT a s3://docs/horario.txt desde el contenedor del reader (tiene boto3 y la red interna hasta storage)
+# Sube TEXT a s3://docs/horario.txt desde el contenedor del reader (tiene boto3 y la red interna hasta storage). El
+# bucket docs ya está: lo crea storage (opción buckets)
 UPLOAD = f"""
 import boto3, os
 from botocore.config import Config
 s3 = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT"], region_name="us-east-1",
                   aws_access_key_id=os.environ["S3_ACCESS_KEY"], aws_secret_access_key=os.environ["S3_SECRET_KEY"],
                   config=Config(s3={{"addressing_style": "path"}}))
-s3.create_bucket(Bucket="docs")
 s3.put_object(Bucket="docs", Key="horario.txt", Body={TEXT!r}.encode())
 """
 
 
 class ReaderTest(DeploymentTestCase):
-    COMPONENTS = ["reader"]
+    COMPONENTS = ["storage", "reader"]
+    SETS = {"storage.buckets": "docs"}
 
     @classmethod
     def setUpClass(cls):
@@ -45,6 +47,7 @@ class ReaderTest(DeploymentTestCase):
 
     def test_01_dependency(self):
         self.assertEqual([c for c in self.deployment.components], ["storage", "reader"])
+        self.assertEqual(self.outputs["S3_BUCKETS"], "docs")
 
     def test_02_token(self):
         for token in (None, "x" * 48):
@@ -68,8 +71,20 @@ class ReaderTest(DeploymentTestCase):
         self.assertEqual(result["sections"][0]["text"], TEXT)
         self.assertEqual(result["stats"]["lines"], 3)
 
-    def test_05_missing_file(self):
+    def test_07_missing_file(self):
         self.assertEqual(self.read("no_existe.txt", "no_existe.txt")[-1]["error"]["code"], "processing_failed")
+
+    def test_05_read_file(self):
+        """El archivo en el cuerpo de la petición, sin S3."""
+        headers = {"Authorization": f"Bearer {self.outputs['READER_API_KEY']}"}
+        url = self.outputs["READER_URL"] + "/v1/read/file?filename="
+        with urllib.request.urlopen(urllib.request.Request(url + "horario.txt", TEXT.encode(), headers), timeout=60) as r:
+            lines = [json.loads(line) for line in r.read().decode().splitlines() if line]
+        self.assertNotIn({"progress": "Descargando el archivo"}, lines)
+        self.assertEqual(lines[-1]["result"]["sections"][0]["text"], TEXT)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(urllib.request.Request(url + "foto.exe", b"x", headers), timeout=60)
+        self.assertEqual(ctx.exception.code, 415)
 
     def test_06_metrics(self):
         self.read("horario.txt", "horario.txt")

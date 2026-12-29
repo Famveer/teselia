@@ -91,7 +91,8 @@ Sem `make install`, o mesmo com `python3 -m teselia ...`.
 Idioma da CLI: inglês, espanhol ou português, conforme o sistema (`LANG`) ou `TESELIA_LANG=en|es|pt` (no `.env`).
 A UI tem seu próprio seletor de idioma.
 
-Opções: `--set componente.opção=valor` (ex.: `--set llm.users=multi`).
+Opções: `--set componente.opção=valor` (ex.: `--set llm.users=multi`); cada componente em [Componentes](components.md).
+As URLs passam pelo gateway (`http://rag.demo.localhost:8780`): HTTPS e servidores em [Gateway e HTTPS](gateway.md).
 
 ## Onde fica cada coisa
 
@@ -99,7 +100,7 @@ Em `TESELIA_HOME`: a pasta do repositório (desenvolvimento) ou `~/.teselia` (pi
 
 | Pasta | O quê |
 |---|---|
-| `state/` | Base de estado, chave de criptografia e token. **Não apagar nem compartilhar.** |
+| `state/` | Base de estado, chave de criptografia, token e certificados do Let's Encrypt (`acme/`). **Não apagar nem compartilhar.** |
 | `deployments/` | Cópia dos componentes de cada deploy |
 | `cache/huggingface/` | Modelos baixados (compartilhados entre deploys) |
 | `gateway/` | Rotas do gateway, uma por deploy (escritas pelo Teselia) |
@@ -113,6 +114,7 @@ publicadas (ex.: em desenvolvimento), são construídas localmente (alguns minut
 ```bash
 make test-e2e cache           # um, leve (segundos)
 make test-e2e                 # todos: baixa imagens e modelos (~20 GB na primeira vez)
+make measure                  # memória real dos modelos em cache frente à estimativa (all: todos)
 ```
 
 ## Desinstalar

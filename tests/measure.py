@@ -1,0 +1,103 @@
+"""Mide la memoria real de los modelos del catálogo frente a su estimación (component.yaml): levanta cada modelo solo,
+sin límite de RAM, espera a que esté sano, mide RAM y VRAM con el monitoreo y lo baja con sus datos.
+
+    python3 -m tests.measure llm embeddings reranker      # todos sus modelos, en cada motor y dispositivo posible
+    python3 -m tests.measure --cached llm                 # solo los modelos que ya están en la caché (sin descargar)
+
+Pesado: un despliegue por modelo y dispositivo (los que no están en la caché se descargan, varios GB).
+
+ponytail: mide en reposo, tras SETTLE segundos de sano (llama.cpp y TEI reservan su memoria al arrancar); con carga
+puede subir algo más. En vllm la VRAM medida es la reserva que le dio Teselia (LLM_VRAM_FRACTION), no su consumo: no
+se compara.
+"""
+import argparse
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from teselia.catalog import Catalog
+from teselia.config import Settings
+from teselia.deployment import Deployment
+from teselia.drivers.docker import DockerDriver
+from teselia.hardware import Hardware
+from teselia.monitor import Monitor
+from teselia.table import FAIL, ICON_COLOR, OK, SKIP, print_table
+
+SETTLE = 10
+NAME = "measure"
+
+
+def cached(settings: Settings, model: str) -> bool:
+    """El repo del modelo ya está en la caché de Hugging Face (hub/ o llama.cpp/)."""
+    folder = "models--" + model.split(":")[0].replace("/", "--")
+    return any((settings.hf_cache / sub / folder).is_dir() for sub in ("hub", "llama.cpp"))
+
+
+def cases(catalog: Catalog, names: list, gpu: bool):
+    """(componente, opción de la variante, dispositivo, modelo) de cada modelo de la lista."""
+    for name in names:
+        c = catalog.get(name)
+        for option in list(c.variant.get("options", {})) or [None]:
+            profile = c.profile(option)
+            for device in profile["device"].get("images", {}):
+                if device == "gpu" and not gpu:
+                    continue
+                for model, spec in profile["models"].items():
+                    if device in spec:
+                        yield c, option, device, model
+
+
+def measure(catalog: Catalog, settings: Settings, driver: DockerDriver, c, option, device, model) -> list:
+    sets = {f"{c.name}.model": model, f"{c.name}.device": device, f"{c.name}.mem_limit": "0"}
+    if option:
+        sets[f"{c.name}.{c.variant['param']}"] = option
+    deployment = Deployment(NAME, settings)
+    deployment.plan(catalog.resolve([c.name]), sets)
+    deployment.save(catalog)
+    try:
+        driver.deploy(deployment)
+        time.sleep(SETTLE)
+        row = next(s for s in Monitor(catalog, settings).usage(deployment, driver.metrics(deployment.project))["services"]
+                   if s["service"] == c.name)
+    finally:
+        driver.destroy(deployment, purge=True)
+        deployment.delete()
+    estimate = row["estimate"] or {"ram_gb": 0, "vram_gb": 0}
+    reserved = option == "multi"
+    over = row["ram_gb"] > estimate["ram_gb"] * 1.2 or (not reserved and (row["vram_gb"] or 0) > estimate["vram_gb"] * 1.2)
+    return [FAIL if over else OK, f"{estimate['ram_gb']:.1f}", f"{row['ram_gb']:.1f}",
+            f"{estimate['vram_gb']:.1f}", "reserva" if reserved else f"{row['vram_gb'] or 0:.1f}"]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python3 -m tests.measure")
+    parser.add_argument("components", nargs="+")
+    parser.add_argument("--cached", action="store_true", help="solo los modelos que ya están en la caché")
+    args = parser.parse_args()
+    tmp = Path(tempfile.mkdtemp())
+    settings = Settings()
+    settings.deployments_dir, settings.state_dir = tmp / "deployments", tmp / "state"
+    catalog, driver = Catalog(settings.catalog_dir), DockerDriver()
+    rows = []
+    try:
+        for c, option, device, model in cases(catalog, args.components, bool(Hardware.detect().gpus)):
+            label = [c.name, option or "—", device, model]
+            if args.cached and not cached(settings, model):
+                rows.append(label + [SKIP, "", "", "", "no está en la caché"])
+                continue
+            print(f"\n▶ {' · '.join(label)}", flush=True)
+            try:
+                rows.append(label + measure(catalog, settings, driver, c, option, device, model))
+            except Exception as e:
+                rows.append(label + [FAIL, "", "", "", f"{type(e).__name__}: {e}"[:60]])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    # GB; ✘ = más de un 20 % sobre lo estimado: subir esa cifra en el component.yaml
+    print()
+    print_table(["COMPONENTE", "MOTOR", "DISP.", "MODELO", "", "RAM EST.", "RAM MEDIDA", "VRAM EST.", "VRAM MEDIDA"],
+                rows, [{4: ICON_COLOR[r[4]]} for r in rows])
+
+
+if __name__ == "__main__":
+    main()

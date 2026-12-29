@@ -65,6 +65,10 @@ class Settings:
         self.gateway_port = int(get("TESELIA_GATEWAY_PORT", "8780"))
         self.gateway_cert = get("TESELIA_GATEWAY_CERT", "") and str(self.home / get("TESELIA_GATEWAY_CERT", ""))
         self.gateway_key = get("TESELIA_GATEWAY_KEY", "") and str(self.home / get("TESELIA_GATEWAY_KEY", ""))
+        # Let's Encrypt (en un servidor): con un correo, un certificado por subdominio (desafío TLS-ALPN: el gateway
+        # debe recibir el puerto 443 desde internet). ACME_CA vacío = el de producción
+        self.gateway_acme_email = get("TESELIA_GATEWAY_ACME_EMAIL", "")
+        self.gateway_acme_ca = get("TESELIA_GATEWAY_ACME_CA", "") or "https://acme-v02.api.letsencrypt.org/directory"
         # Rutas del gateway (un archivo por despliegue; las lee Traefik). Una para toda la máquina
         self.gateway_dir = self.home / get("TESELIA_GATEWAY_DIR", "gateway")
         # Caché de modelos de Hugging Face, compartida por todos los despliegues (cada modelo se descarga una vez)
@@ -75,3 +79,23 @@ class Settings:
         self.lang = get("TESELIA_LANG", "")
         # Token de Hugging Face: solo para modelos privados o con acceso restringido
         self.hf_token = get("TESELIA_HF_TOKEN", "")
+
+    @property
+    def gateway_tls(self) -> bool:
+        """El gateway habla HTTPS (certificado propio o Let's Encrypt): también lleva vectors y cache (TCP con TLS)."""
+        return self.gateway and bool(self.gateway_cert or self.gateway_acme_email)
+
+    def gateway_url(self, host: str) -> str:
+        """URL de un subdominio por el gateway (sin el puerto si es el de siempre del esquema)."""
+        scheme = "https" if self.gateway_tls else "http"
+        port = "" if self.gateway_port == {"http": 80, "https": 443}[scheme] else f":{self.gateway_port}"
+        return f"{scheme}://{host}{port}"
+
+    def gateway_route_tls(self) -> dict:
+        """Lo que va en cada ruta del gateway: TLS con Let's Encrypt (resolvedor le), con el certificado propio o nada."""
+        return {"tls": {"certResolver": "le"} if self.gateway_acme_email else {}} if self.gateway_tls else {}
+
+    @property
+    def api_host(self) -> str:
+        """Subdominio de la UI y la API en el gateway (teselia.<dominio>)."""
+        return f"teselia.{self.domain}"

@@ -10,4 +10,4 @@ teselia deploy demo rag llm   # despliega (agrega las dependencias)
 teselia serve                 # UI y API en http://127.0.0.1:8700
 ```
 
-Más en [Instalación](installation.md).
+Más en [Instalación](installation.md), [Componentes](components.md) y [Gateway y HTTPS](gateway.md).

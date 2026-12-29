@@ -352,8 +352,25 @@ class ControlPlane:
 
 
 def serve(settings: Settings) -> None:
+    """La API y la UI en TESELIA_API_BIND y, con el gateway, también por teselia.<dominio>: levanta el gateway y
+    escucha además en la IP del puente de Docker, por donde llega el gateway (solo desde esta máquina y sus
+    contenedores; igual piden el token)."""
+    import socket
     import uvicorn
     plane = ControlPlane(settings)
+    hosts = [settings.api_bind]
+    if settings.gateway:
+        try:
+            plane.driver.gateway(settings)
+            bridge = plane.driver.bridge_ip()
+            if bridge and settings.api_bind not in ("0.0.0.0", bridge):
+                hosts.append(bridge)
+        except Exception as e:
+            print(_("Sin gateway ({error}): la UI solo en esta máquina", error=e))
     source = "TESELIA_API_KEY" if settings.api_key else settings.state_dir / "api.key"
-    print(f"Teselia en http://{settings.api_bind}:{settings.api_port} (token: {source})")
-    uvicorn.run(plane.create(), host=settings.api_bind, port=settings.api_port)
+    print(_("Teselia en http://{host}:{port} (token: {source})", host=settings.api_bind, port=settings.api_port,
+            source=source))
+    if len(hosts) > 1:
+        print(_("Por el gateway: {url}", url=settings.gateway_url(settings.api_host)))
+    sockets = [socket.create_server((host, settings.api_port)) for host in hosts]
+    uvicorn.Server(uvicorn.Config(plane.create(), host=settings.api_bind, port=settings.api_port)).run(sockets=sockets)

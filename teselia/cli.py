@@ -206,6 +206,8 @@ class CLI:
                 routed = deployment and (self.settings.gateway_dir / f"{name}.yaml").is_file()
                 component = routed and c["service"] in deployment.components and self.catalog.get(c["service"])
                 url = (deployment.url(component) if component and component.gateway else
+                       f"{deployment.host(component)}:{self.settings.gateway_port}"
+                       if component and deployment.routed(component) else
                        f"http://{self.settings.gateway_bind}:{self.settings.gateway_port}" if name == "gateway" else "—")
                 rows.append([name, owner, c["service"], icon, text,
                              *self._usage(metrics.get((f"teselia-{name}", c["service"]))), ports, url])

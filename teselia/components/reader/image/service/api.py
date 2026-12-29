@@ -1,4 +1,5 @@
-"""API del reader: POST /v1/read y GET /v1/formats (con Authorization: Bearer), /health y /metrics (Prometheus).
+"""API del reader: POST /v1/read (un archivo del S3 del despliegue), POST /v1/read/file?filename=… (el archivo en el
+cuerpo de la petición, sin S3) y GET /v1/formats (con Authorization: Bearer), /health y /metrics (Prometheus).
 
 Cada lectura corre en un proceso propio (service/job.py; PyMuPDF no admite hilos) y, como mucho, READER_WORKERS a la
 vez. La respuesta es NDJSON: los avisos de progreso del lector según llegan, un ping cada READER_PING_SECONDS sin
@@ -12,7 +13,9 @@ import asyncio
 import json
 import logging
 import multiprocessing
+import os
 import secrets
+import tempfile
 import time
 from pathlib import Path
 
@@ -61,6 +64,8 @@ class ReaderAPI:
                       openapi_url="/openapi.json" if settings.READER_DOCS else None)
         app.add_api_route("/v1/read", self.read, methods=["POST"], dependencies=[Depends(self.require_token)],
                           tags=["Lectura"])
+        app.add_api_route("/v1/read/file", self.read_file, methods=["POST"], dependencies=[Depends(self.require_token)],
+                          tags=["Lectura"])
         app.add_api_route("/v1/formats", self.formats, methods=["GET"], dependencies=[Depends(self.require_token)],
                           tags=["Lectura"])
         app.add_api_route("/health", self.health, methods=["GET"], tags=["Estado"])
@@ -84,14 +89,53 @@ class ReaderAPI:
         return {"status": "ok", "version": settings.VERSION}
 
     async def read(self, body: ReadRequest, request: Request):
-        extension = Path(body.filename or body.key).suffix.lower()
+        extension = self._extension(body.filename or body.key)
+        if not settings.S3_ACCESS_KEY:
+            raise HTTPException(status_code=400, detail="El despliegue no tiene storage: usa POST /v1/read/file")
+        return StreamingResponse(self._stream(body, extension, request), media_type="application/x-ndjson")
+
+    async def read_file(self, filename: str, request: Request):
+        """El archivo va en el cuerpo (curl --data-binary @doc.pdf "…/v1/read/file?filename=doc.pdf"): se guarda en un
+        temporal, que se borra al terminar la lectura."""
+        extension = self._extension(filename)
+        limit = settings.READER_MAX_FILE_MB * 1024 * 1024
+        fd, path = tempfile.mkstemp(suffix=extension)
+        try:
+            size = 0
+            with os.fdopen(fd, "wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(status_code=413, detail=f"Archivo de más de {settings.READER_MAX_FILE_MB} MB")
+                    f.write(chunk)
+        except BaseException:
+            os.unlink(path)
+            raise
+        body = ReadRequest(bucket="", key=filename, filename=filename)
+        return StreamingResponse(self._stream(body, extension, request, path), media_type="application/x-ndjson")
+
+    @staticmethod
+    def _extension(filename: str) -> str:
+        extension = Path(filename).suffix.lower()
         if not is_supported(extension):
             raise HTTPException(status_code=415, detail=f"Formato no soportado: {extension or '(sin extensión)'} "
                                                         f"(soportados: {', '.join(extensions())})")
-        return StreamingResponse(self._stream(body, extension, request), media_type="application/x-ndjson")
+        return extension
 
     # ===================== Lectura =====================
-    async def _stream(self, body: ReadRequest, extension: str, request: Request):
+    async def _stream(self, body: ReadRequest, extension: str, request: Request, path: str = ""):
+        """path: el archivo subido (se borra al final); sin él, se descarga del S3."""
+        lines = self._read(body, extension, request, path)
+        try:
+            async for line in lines:
+                yield line
+        finally:
+            # Ya, no cuando lo recoja Python: si el cliente cortó, termina el proceso y libera el turno
+            await lines.aclose()
+            if path:
+                os.unlink(path)
+
+    async def _read(self, body: ReadRequest, extension: str, request: Request, path: str):
         fmt = extension.lstrip(".")
         result = "cancelled"
         WAITING.inc()
@@ -109,7 +153,8 @@ class ReaderAPI:
         ACTIVE.inc()
         started = time.monotonic()
         parent, child = CONTEXT.Pipe(duplex=False)
-        process = CONTEXT.Process(target=read_job, args=(child, body.bucket, body.key, body.filename), daemon=True)
+        process = CONTEXT.Process(target=read_job, args=(child, body.bucket, body.key, body.filename, path),
+                                  daemon=True)
         try:
             process.start()
             child.close()

@@ -13,13 +13,15 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "info"
     # Token de /v1 (cabecera Authorization: Bearer <token>)
     READER_API_KEY: str = Field(min_length=32)
-    # S3 de donde se leen los archivos (el componente storage del despliegue)
-    S3_ENDPOINT: str
-    S3_ACCESS_KEY: str
-    S3_SECRET_KEY: str
+    # S3 de donde lee /v1/read (el componente storage del despliegue; vacío = sin storage, solo /v1/read/file)
+    S3_ENDPOINT: str = ""
+    S3_ACCESS_KEY: str = ""
+    S3_SECRET_KEY: str = ""
     S3_REGION: str = "us-east-1"
     # Documentos que se leen a la vez (un proceso cada uno); los demás esperan su turno
     READER_WORKERS: int = 2
+    # Tamaño máximo de un archivo subido a /v1/read/file (MB)
+    READER_MAX_FILE_MB: int = 100
     # Cada cuánto se manda una línea {"ping": true} mientras no hay progreso (segundos)
     READER_PING_SECONDS: float = 15
 

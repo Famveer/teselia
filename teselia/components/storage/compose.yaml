@@ -13,14 +13,19 @@ services:
       # Credenciales del S3: sin ellas el S3 de SeaweedFS no pide firma
       AWS_ACCESS_KEY_ID: "${STORAGE_ACCESS_KEY}"
       AWS_SECRET_ACCESS_KEY: "${STORAGE_SECRET_KEY}"
+      STORAGE_BUCKETS: "${STORAGE_BUCKETS}"
     ports:
       - "${TESELIA_BIND}:${STORAGE_PORT}:8333"
     volumes:
       - storage_data:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      # Sano = el S3 responde y los buckets iniciales existen: los crea weed shell (s3.bucket.create; si ya están, no
+      # pasa nada) y se comprueban con s3.bucket.list, una vez por arranque del contenedor (/tmp/buckets). Así quedan
+      # antes de que arranquen los que dependen de storage
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz && { [ -f /tmp/buckets ] || { shell() { echo \"$$1\" | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888 2>/dev/null; }; for b in $$(echo \"$$STORAGE_BUCKETS\" | tr ',' ' '); do shell \"s3.bucket.create -name $$b\" >/dev/null; shell s3.bucket.list | grep -qw \"$$b\" || exit 1; done && touch /tmp/buckets; }; }"]
       interval: 5s
-      timeout: 5s
+      # weed shell tarda unos segundos en conectarse
+      timeout: 30s
       retries: 20
 
 volumes:

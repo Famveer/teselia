@@ -90,7 +90,8 @@ Without `make install`, the same with `python3 -m teselia ...`.
 Language of the CLI: English, Spanish or Portuguese, from the system (`LANG`) or `TESELIA_LANG=en|es|pt` (in `.env`).
 The UI has its own language selector.
 
-Options: `--set component.option=value` (e.g. `--set llm.users=multi`).
+Options: `--set component.option=value` (e.g. `--set llm.users=multi`); each component in [Components](components.md).
+The URLs go through the gateway (`http://rag.demo.localhost:8780`): HTTPS and servers in [Gateway and HTTPS](gateway.md).
 
 ## Where things are
 
@@ -98,7 +99,7 @@ In `TESELIA_HOME`: the repository folder (development) or `~/.teselia` (pip / pi
 
 | Folder | What |
 |---|---|
-| `state/` | State database, encryption key and token. **Do not delete or share.** |
+| `state/` | State database, encryption key, token and Let's Encrypt certificates (`acme/`). **Do not delete or share.** |
 | `deployments/` | Copy of the components of each deployment |
 | `cache/huggingface/` | Downloaded models (shared between deployments) |
 | `gateway/` | Gateway routes, one per deployment (written by Teselia) |
@@ -112,6 +113,7 @@ published (e.g. in development), they are built locally (a few minutes the first
 ```bash
 make test-e2e cache           # one, light (seconds)
 make test-e2e                 # all: downloads images and models (~20 GB the first time)
+make measure                  # real memory of the cached models vs. the estimate (all: all of them)
 ```
 
 ## Uninstall

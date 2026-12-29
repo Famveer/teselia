@@ -10,14 +10,13 @@ services:
       READER_WORKERS: "${READER_WORKERS}"
       OCR_LANGUAGES: "${READER_OCR_LANGUAGES}"
       OCR_WORKERS: "${READER_OCR_WORKERS}"
-      # Dependencia storage: por la red interna del despliegue (servicio storage, puerto del contenedor), con sus
-      # claves del .env del despliegue
+      READER_MAX_FILE_MB: "${READER_MAX_FILE_MB}"
+      # storage (opcional): por la red interna del despliegue (servicio storage, puerto del contenedor), con sus
+      # claves del .env del despliegue; sin storage, vacías (solo /v1/read/file). Sin depends_on: el S3 se usa
+      # recién al leer, no al arrancar
       S3_ENDPOINT: http://storage:8333
-      S3_ACCESS_KEY: "${STORAGE_ACCESS_KEY}"
-      S3_SECRET_KEY: "${STORAGE_SECRET_KEY}"
-    depends_on:
-      storage:
-        condition: service_healthy
+      S3_ACCESS_KEY: "${STORAGE_ACCESS_KEY:-}"
+      S3_SECRET_KEY: "${STORAGE_SECRET_KEY:-}"
     ports:
       - "${TESELIA_BIND}:${READER_PORT}:8030"
     healthcheck:
