@@ -65,6 +65,8 @@ cat state/api.key             # token de administrador (com pipx: ~/.teselia/sta
 teselia users add ana         # token de um usuário (vê só os seus deploys); --admin: vê tudo
 ```
 
+Mais em [Usuários e tokens](users.md).
+
 **CLI**
 
 ```bash

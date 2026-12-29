@@ -5,10 +5,27 @@ site_url: https://famveer.github.io/teselia/
 repo_url: https://github.com/Famveer/teselia
 theme:
   name: material
+  features:
+    - content.code.copy
+    - content.tabs.link
+  palette:
+    - scheme: default
+      toggle: {icon: material/weather-night, name: Dark}
+    - scheme: slate
+      toggle: {icon: material/weather-sunny, name: Light}
+# Code with colors and tabs (=== "curl" / === "Python")
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
 plugins:
   - search
   - i18n:
       docs_structure: suffix
+      # Language button in the header (stays on the same page)
+      reconfigure_material: true
       languages:
         - locale: en
           default: true
@@ -22,6 +39,9 @@ plugins:
             Installation: Instalación
             Components: Componentes
             Using the services: Usar los servicios
+            Your own components: Componentes propios
+            Users and tokens: Usuarios y tokens
+            Troubleshooting: Problemas comunes
             Gateway and HTTPS: Gateway y HTTPS
         - locale: pt
           name: Português
@@ -31,10 +51,16 @@ plugins:
             Installation: Instalação
             Components: Componentes
             Using the services: Usar os serviços
+            Your own components: Componentes próprios
+            Users and tokens: Usuários e tokens
+            Troubleshooting: Problemas comuns
             Gateway and HTTPS: Gateway e HTTPS
 nav:
   - Home: index.md
   - Installation: installation.md
   - Components: components.md
   - Using the services: usage.md
+  - Your own components: custom-components.md
+  - Users and tokens: users.md
+  - Troubleshooting: troubleshooting.md
   - Gateway and HTTPS: gateway.md

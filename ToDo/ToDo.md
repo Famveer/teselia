@@ -128,6 +128,8 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   `TESELIA_MONITOR_LIMIT_PCT` del límite o si Docker lo mató por memoria. En `make status`, la API
   (`/metrics`) y la UI (cada 5 s). Solo el momento actual: historial con Prometheus/Grafana si hace falta
 - [x] Probar: `make test`, `make test-e2e` (test_00_metrics: VRAM del llm en GPU) y el panel "Uso ahora" de la UI
+- [x] Docs (en/es/pt): usar los servicios (curl, Python, JavaScript), componentes propios (ejemplo Meilisearch),
+  usuarios y tokens, problemas comunes
 
 ## Fase 4
 
