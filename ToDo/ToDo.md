@@ -132,7 +132,7 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   usuarios y tokens, problemas comunes
 - [x] `reader` `?format=text | pages` (en /v1/read y /v1/read/file): solo el texto, o por página; responde al
   terminar (sin pings). Docs de uso: 7 lenguajes y ejemplos de respuesta
-- [ ] Probar: `make test-e2e reader` (test_08_format)
+- [x] Probar: `make test-e2e reader storage` (test_08_format)
 
 ## Fase 4
 
