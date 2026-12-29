@@ -2,7 +2,7 @@
 
 `llm`, `embeddings`, `reranker`, `rag` y `reader` son APIs REST: HTTP con JSON y la cabecera `Authorization: Bearer <token>`. Sirve cualquier lenguaje con un cliente HTTP; aquí, la misma petición en curl, Python, JavaScript (Node 18+), Go, Java (17+), C# (.NET 8) y Rust. `vectors` (PostgreSQL), `cache` (Redis) y `storage` (S3) usan su propio protocolo: sirve cualquier driver de PostgreSQL, cliente de Redis o SDK de S3.
 
-Cada ejemplo lee la ficha de conexión del despliegue como variables de entorno:
+Cada ejemplo lee la ficha de conexión del despliegue como variables de entorno. Sus claves (`*_API_KEY`, contraseñas) las genera Teselia en el primer despliegue y las conserva en los siguientes (nuevas solo tras `teselia destroy --purge`); también están en la UI y en `GET /api/deployments/{nombre}/outputs`. No son el token de Teselia (`state/api.key`, `teselia users add`): ese maneja Teselia, estas usan cada servicio.
 
 === "CLI"
 

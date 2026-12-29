@@ -22,6 +22,7 @@ device:
 params:
   tokenization_workers: {default: 4, description: Procesos que preparan el texto (tokenizan)}
   model: {default: intfloat/multilingual-e5-base, description: "Modelo de Hugging Face (teselia models embeddings)"}
+  max_texts: {default: 32, description: Máximo de textos por petición}
 # Modelos elegibles con su memoria aproximada (GB; incluye el contexto CUDA y los lotes de TEI). Medido con e5-base
 # (make measure): CPU 3.5 de RAM (TEI reserva lotes de max_batch_tokens), GPU 0.9 de VRAM y 1.3 de RAM; los demás,
 # en proporción a su tamaño. Otro modelo

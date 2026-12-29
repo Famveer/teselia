@@ -5,7 +5,7 @@
 #   make clean [user <u>] [y] borra todo de un usuario (despliegues, datos y el usuario) o, sin user, todo Teselia
 #                            para empezar de cero (quedan imágenes y modelos); y = sin preguntar
 #   make test / make test-e2e [componente...]  tabla de resultados
-#   make measure [componente...] [all]  memoria real de los modelos frente a su estimación (sin all: solo los que
+#   make measure [componente...] [all]  memoria real de los modelos (y del reader con OCR) frente a su estimación (sin all: solo los que
 #                            ya están en la caché)
 #   make ui / make ui-dev     construye la UI (React) / la abre con recarga en vivo mientras se edita (necesita Node)
 #   make catalog             componentes y sus opciones (teselia catalog)

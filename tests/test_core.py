@@ -236,6 +236,14 @@ class CoreTest(unittest.TestCase):
         with mock.patch.object(Hardware, "detect", return_value=machine):
             d.plan(self.catalog.resolve(["embeddings"]), {"embeddings.model": "otro/modelo"})
         self.assertIn("memoria desconocida", Budget(self.catalog, machine).report(d.components)[1][0])
+        # scale: reader suma por worker y por página en OCR (workers × ocr_workers), según su component.yaml
+        reader = self.catalog.get("reader")
+        spec = reader.resources["cpu"]
+        for workers, ocr in ((1, 1), (3, 5)):
+            expected = spec["ram_gb"] + sum(t["gb"] * (workers if t["by"] == ["workers"] else workers * ocr)
+                                            for t in spec["scale"])
+            state = {"params": {"workers": str(workers), "ocr_workers": str(ocr)}, "runtime": {"device": "cpu"}}
+            self.assertEqual(Budget.estimate(reader, state)["ram_gb"], round(expected, 1))
 
     def test_11_limits(self):
         d = Deployment("demo", self.settings)

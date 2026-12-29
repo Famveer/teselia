@@ -15,9 +15,12 @@ params:
   ocr_languages: {default: spa+por+eng, description: "Idiomas del OCR de Tesseract (instalados: spa, por, eng)"}
   ocr_workers: {default: 4, description: Páginas escaneadas que se pasan por OCR a la vez en cada documento}
   max_file_mb: {default: 100, description: Tamaño máximo de un archivo subido a /v1/read/file (MB)}
-# Memoria aproximada (GB): sube con el OCR de PDF escaneados (ocr_workers páginas a la vez)
+# Memoria aproximada (GB): la base, más cada lectura a la vez (un proceso por worker) y cada página en OCR a la vez
+# (workers × ocr_workers: Tesseract y la página a 300 ppp). Provisional: make measure reader
 resources:
-  cpu: {ram_gb: 1.5}
+  cpu:
+    ram_gb: 0.5
+    scale: [{gb: 0.15, by: [workers]}, {gb: 0.15, by: [workers, ocr_workers]}]
 secrets: [api_key]
 outputs:
   READER_URL: "{url}"

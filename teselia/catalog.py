@@ -5,7 +5,8 @@ Partes opcionales de la ficha:
              variables con ${VAR:-} y no los pone en depends_on
   device     dónde puede correr: {default, images: {cpu: imagen, gpu: imagen | {compute capability: imagen} |
              [{min_cuda, image}, ...]}} (la primera regla cuyo min_cuda soporte el driver)
-  resources  memoria aproximada si no elige modelo: {cpu: {ram_gb}, gpu: {vram_gb, ram_gb}}
+  resources  memoria aproximada si no elige modelo: {cpu: {ram_gb}, gpu: {vram_gb, ram_gb}}; scale suma GB por
+             unidad de unas opciones: [{gb, by: [opción, ...]}] (gb × el producto de esas opciones)
   models     modelos elegibles (opción model) con su memoria por dispositivo; kv_gb_per_1k se multiplica por las
              opciones context (tokens) y slots: {modelo: {description, cpu: {...}, gpu: {...}}}
   variant    una opción que cambia el motor: {param, default, description, options: {opción: {title, device,

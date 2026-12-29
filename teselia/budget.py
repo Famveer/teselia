@@ -1,4 +1,5 @@
 """Presupuesto de memoria: lo que usaría cada componente (aprox.) y el total, frente a lo libre en la máquina."""
+import math
 from typing import Dict, List, Optional, Tuple
 
 from teselia.catalog import Catalog, Component
@@ -21,9 +22,12 @@ class Budget:
         if entry is None:
             return None
         # Caché del contexto: crece con los tokens por petición y las peticiones simultáneas
-        kv = entry.get("kv_gb_per_1k", 0) * float(params.get("context", 0)) / 1000 * float(params.get("slots", 1))
-        return {"vram_gb": round(entry.get("vram_gb", 0) + (kv if device == "gpu" else 0), 1),
-                "ram_gb": round(entry.get("ram_gb", 0) + (kv if device == "cpu" else 0), 1)}
+        extra = entry.get("kv_gb_per_1k", 0) * float(params.get("context", 0)) / 1000 * float(params.get("slots", 1))
+        # scale: GB por unidad de unas opciones (p. ej. por cada worker × ocr_workers)
+        for term in entry.get("scale", []):
+            extra += term["gb"] * math.prod(float(params[p]) for p in term["by"])
+        return {"vram_gb": round(entry.get("vram_gb", 0) + (extra if device == "gpu" else 0), 1),
+                "ram_gb": round(entry.get("ram_gb", 0) + (extra if device == "cpu" else 0), 1)}
 
     def report(self, components: Dict[str, dict]) -> Tuple[List[tuple], List[str]]:
         """Filas (componente, dispositivo, estimación) y avisos: memoria desconocida o que no entra en lo libre.

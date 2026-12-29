@@ -7,6 +7,7 @@ services:
       - --port=80
       # Por defecto, uno por núcleo (24 aquí): cada uno carga el tokenizador y suma RAM al límite del contenedor
       - --tokenization-workers=${EMBEDDINGS_TOKENIZATION_WORKERS}
+      - --max-client-batch-size=${EMBEDDINGS_MAX_TEXTS}
       # Token: cada petición lleva Authorization: Bearer <api_key>
       - --api-key=${EMBEDDINGS_API_KEY}
     environment:

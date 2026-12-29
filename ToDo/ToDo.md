@@ -9,7 +9,7 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 | Fase | Qué se hace | Resultado |
 |---|---|---|
 | **0** | Monorepo, formato del catálogo y driver Docker con CLI (`teselia deploy cache storage`), probado con `cache`, `storage` y `vectors` (imágenes oficiales) | Desplegar desde la terminal y recibir URLs y claves |
-| **1** | `embeddings`, `reader`, `llm` y `rag`, adaptados de SedaRAG: genéricos, idioma configurable, webhook en vez de llamar al backend | Un RAG completo desplegable |
+| **1** | `embeddings`, `reader`, `llm` y `rag`: genéricos, idioma configurable, webhook en vez de llamar al backend | Un RAG completo desplegable |
 | **2** | API del plano de control con su base de estado, y la UI con checkboxes, opciones (cpu/gpu), progreso en vivo y la ficha de conexión al final | El producto en local |
 | **3** | Gateway por despliegue, API keys, monitoreo por despliegue y límites de recursos | Varios usuarios en la misma máquina |
 | **4** | Driver Kubernetes (Helm), Terraform por proveedor, cuotas y facturación | La versión en la nube |
@@ -93,14 +93,14 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
   en desarrollo, `~/.teselia` instalado), `teselia --version`, `make dist`; GitHub Actions: PyPI al subir un tag
   `vX.Y.Z` (trusted publishing) y docs con MkDocs en GitHub Pages
 - [x] Publicado en PyPI (0.1.0, licencia Apache-2.0): publicador de confianza y entorno `pypi` con aprobación
-- [ ] Probar la versión publicada en un entorno limpio: `pipx install teselia`, `teselia deploy demo cache` (datos en
+- [x] Probar la versión publicada en un entorno limpio: `pipx install teselia`, `teselia deploy demo cache` (datos en
   `~/.teselia`) y la UI; activar GitHub Pages (rama `gh-pages`) para las docs
 - [x] Imágenes propias (rag, reader) en GHCR (`ghcr.io/famveer/teselia-<componente>:<versión>`, `TESELIA_REGISTRY`):
   publish.yml las sube antes de PyPI; DockerDriver las descarga y, si no están publicadas, las construye
 - [x] Docs y Readme en inglés (PyPI), docs también en español y portugués (mkdocs-static-i18n, selector de idioma)
-- [ ] Probar: `make test`, versión 0.1.1 (release `v0.1.1`: imágenes en GHCR públicas, Readme en PyPI), docs en
+- [x] Probar: `make test`, versión 0.1.1 (release `v0.1.1`: imágenes en GHCR públicas, Readme en PyPI), docs en
   https://famveer.github.io/teselia/ (GitHub Pages: rama `gh-pages`) y `pipx install teselia` + `teselia deploy demo
-  rag` sin construir
+  rag` sin construir (0.1.3: los paquetes de GHCR eran privados; la organización tenía bloqueados los públicos)
 - [x] Nombres `<usuario>-<nombre>` para los despliegues de cada usuario
 - [x] Gateway (Traefik, `teselia-gateway`): una sola entrada para los componentes HTTP por subdominio
   (`<componente>.<despliegue>.<TESELIA_DOMAIN>`), conectado a la red de cada despliegue; HTTPS con
@@ -133,6 +133,10 @@ frontend y base. Cada componente es una tesela; el despliegue, el mosaico.
 - [x] `reader` `?format=text | pages` (en /v1/read y /v1/read/file): solo el texto, o por página; responde al
   terminar (sin pings). Docs de uso: 7 lenguajes y ejemplos de respuesta
 - [x] Probar: `make test-e2e reader storage` (test_08_format)
+- [x] `embeddings.max_texts` (32, `--max-client-batch-size` de TEI, como `reranker.max_texts`); rag manda lotes
+  de ese tamaño (`EMBEDDINGS_BATCH_SIZE`)
+- [x] Estimación del reader según workers y ocr_workers (`scale` en resources: GB × el producto de unas
+  opciones); `make measure reader`: pico de RAM con un PDF escaneado en 3 combinaciones
 
 ## Fase 4
 
