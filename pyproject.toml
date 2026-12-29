@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "teselia"
 # La versión publicada: el tag vX.Y.Z de git debe coincidir (lo revisa .github/workflows/publish.yml)
-version = "0.1.3"
+version = "0.1.2"
 description = "Infraestructura de IA a demanda"
 readme = "Readme.md"
 license = {text = "Apache-2.0"}
